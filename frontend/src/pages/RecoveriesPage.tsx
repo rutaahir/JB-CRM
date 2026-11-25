@@ -27,6 +27,7 @@ import {
   Layers,
   ArrowRight,
   ShieldCheck,
+  Bell,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { recoveriesApi, PartyBalanceSummary } from '@/api/recoveries';
@@ -46,6 +47,7 @@ export const RecoveriesPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [agingFilter, setAgingFilter] = useState<string>('ALL'); // ALL, BUCKET_0_15, BUCKET_16_30, BUCKET_31_45, BUCKET_45_PLUS
   const [overdueOnly, setOverdueOnly] = useState(false);
+  const [partyBalanceFilter, setPartyBalanceFilter] = useState<'ALL' | 'PENDING' | 'FOLLOW_UP_DUE' | 'PAID'>('ALL');
 
   // Expanded Party for viewing bills
   const [expandedPartyKey, setExpandedPartyKey] = useState<string | null>(null);
@@ -55,6 +57,25 @@ export const RecoveriesPage: React.FC = () => {
   const [selectedRecordForPayment, setSelectedRecordForPayment] = useState<RecoveryRecord | null>(null);
   const [selectedPartyForCall, setSelectedPartyForCall] = useState<PartyBalanceSummary | null>(null);
   const [isManualAddOpen, setIsManualAddOpen] = useState(false);
+
+  // WhatsApp Payment Receipt Modal state
+  const [paymentReceiptModal, setPaymentReceiptModal] = useState<{
+    isOpen: boolean;
+    partyName: string;
+    partyPhone: string;
+    amountPaid: number;
+    newBalance: number;
+    paymentDate: string;
+    paymentMode: string;
+    referenceNumber?: string;
+    billNumber?: string;
+  } | null>(null);
+
+  // Follow-up Scheduling Modal state
+  const [selectedPartyForFollowUp, setSelectedPartyForFollowUp] = useState<PartyBalanceSummary | null>(null);
+  const [followUpDate, setFollowUpDate] = useState<string>('');
+  const [followUpNotes, setFollowUpNotes] = useState<string>('');
+  const [isSavingFollowUp, setIsSavingFollowUp] = useState(false);
 
   // PDF Upload State
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -182,6 +203,11 @@ export const RecoveriesPage: React.FC = () => {
     }
 
     try {
+      const partyName = selectedPartyForPayment?.company_name || selectedRecordForPayment?.buyer_name || 'Valued Party';
+      const partyPhone = selectedPartyForPayment?.phone || selectedRecordForPayment?.buyer_phone || '';
+      const billNo = selectedRecordForPayment?.bill_number;
+      let finalNewBalance = 0;
+
       if (selectedRecordForPayment) {
         // Single Bill Payment
         const res = await recoveriesApi.recordPayment(selectedRecordForPayment.id, {
@@ -194,6 +220,7 @@ export const RecoveriesPage: React.FC = () => {
           collected_by: paymentForm.collected_by,
           notes: paymentForm.notes,
         });
+        finalNewBalance = res.new_balance;
         toast.success(
           `પેમેન્ટ ₹${amt.toLocaleString('en-IN')} જમા થયું! બાકી રકમ: ₹${res.new_balance.toLocaleString('en-IN')}`
         );
@@ -212,19 +239,69 @@ export const RecoveriesPage: React.FC = () => {
           collected_by: paymentForm.collected_by,
           notes: paymentForm.notes,
         });
+        finalNewBalance = (res as any).new_balance ?? Math.max(0, selectedPartyForPayment.total_balance - amt);
         toast.success(
           `શ્રી ${selectedPartyForPayment.company_name} ના ખાતામાં ₹${amt.toLocaleString('en-IN')} જમા થયા!`
         );
       }
 
-      // Close modal & refresh queries
+      // Close payment input modal & open Receipt confirmation modal
       setSelectedPartyForPayment(null);
       setSelectedRecordForPayment(null);
+
+      setPaymentReceiptModal({
+        isOpen: true,
+        partyName,
+        partyPhone,
+        amountPaid: amt,
+        newBalance: Math.max(0, finalNewBalance),
+        paymentDate: paymentForm.payment_date || new Date().toISOString().split('T')[0],
+        paymentMode: paymentForm.payment_mode || 'RTGS',
+        referenceNumber: paymentForm.reference_number,
+        billNumber: billNo,
+      });
+
       queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-stats'] });
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'પેમેન્ટ સેવ કરવામાં ભૂલ આવી (Failed to record payment).');
+    }
+  };
+
+  // Open Follow-up Scheduling Modal
+  const handleOpenFollowUp = (party: PartyBalanceSummary) => {
+    setSelectedPartyForFollowUp(party);
+    setFollowUpDate(party.next_follow_up_date || '');
+    setFollowUpNotes(party.follow_up_notes || '');
+  };
+
+  // Submit Follow-up Schedule
+  const handleSaveFollowUp = async () => {
+    if (!selectedPartyForFollowUp || !followUpDate) {
+      toast.error('કૃપા કરી ફોલો-અપ તારીખ પસંદ કરો.');
+      return;
+    }
+    try {
+      setIsSavingFollowUp(true);
+      await recoveriesApi.setFollowUp({
+        buyer_contact_id: selectedPartyForFollowUp.buyer_contact_id || undefined,
+        buyer_id: selectedPartyForFollowUp.buyer_id || undefined,
+        party_name: selectedPartyForFollowUp.company_name,
+        next_follow_up_date: followUpDate,
+        follow_up_notes: followUpNotes,
+      });
+      toast.success(`શ્રી ${selectedPartyForFollowUp.company_name} માટે ${followUpDate} નું ફોલો-અપ સેવ થયું!`);
+      setSelectedPartyForFollowUp(null);
+      setSelectedPartyForCall(null);
+      setFollowUpDate('');
+      setFollowUpNotes('');
+      queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
+    } catch (err: any) {
+      toast.error('ફોલો-અપ સેવ કરવામાં ભૂલ આવી.');
+    } finally {
+      setIsSavingFollowUp(false);
     }
   };
 
@@ -375,6 +452,11 @@ export const RecoveriesPage: React.FC = () => {
   // Filtered party summaries
   const filteredParties = useMemo(() => {
     return partySummaries.filter((p) => {
+      // Balance filter: ALL, PENDING, FOLLOW_UP_DUE, PAID
+      if (partyBalanceFilter === 'PENDING' && p.total_balance <= 0) return false;
+      if (partyBalanceFilter === 'PAID' && p.total_balance > 0) return false;
+      if (partyBalanceFilter === 'FOLLOW_UP_DUE' && !p.is_follow_up_due) return false;
+
       if (overdueOnly && p.max_overdue_days <= 15) return false;
       if (searchTerm) {
         const q = searchTerm.toLowerCase();
@@ -386,7 +468,7 @@ export const RecoveriesPage: React.FC = () => {
       }
       return true;
     });
-  }, [partySummaries, searchTerm, overdueOnly]);
+  }, [partySummaries, searchTerm, overdueOnly, partyBalanceFilter]);
 
   // Filtered individual bills
   const allBills: RecoveryRecord[] = recoveriesData?.results || [];
@@ -585,6 +667,59 @@ export const RecoveriesPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Sub-Filters: All / Pending / Follow-up Due Today / Fully Paid */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              onClick={() => setPartyBalanceFilter('ALL')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                partyBalanceFilter === 'ALL'
+                  ? 'bg-slate-900 text-white shadow-2xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              તમામ પાર્ટીઓ ({partySummaries.length})
+            </button>
+
+            <button
+              onClick={() => setPartyBalanceFilter('PENDING')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                partyBalanceFilter === 'PENDING'
+                  ? 'bg-[#0B3B24] text-white shadow-2xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              બાકી ઉઘરાણી ({partySummaries.filter((p) => p.total_balance > 0).length})
+            </button>
+
+            <button
+              onClick={() => setPartyBalanceFilter('FOLLOW_UP_DUE')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                partyBalanceFilter === 'FOLLOW_UP_DUE'
+                  ? 'bg-amber-500 text-slate-950 font-black shadow-2xs'
+                  : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              <Bell size={13} className="text-amber-800" />
+              <span>🔔 આજના ફોલો-અપ (Follow-up Due)</span>
+              {partySummaries.filter((p) => p.is_follow_up_due).length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-bold animate-pulse">
+                  {partySummaries.filter((p) => p.is_follow_up_due).length}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setPartyBalanceFilter('PAID')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                partyBalanceFilter === 'PAID'
+                  ? 'bg-emerald-700 text-white shadow-2xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              ✅ સંપૂર્ણ ચૂકતે ({partySummaries.filter((p) => p.total_balance <= 0).length})
+            </button>
+          </div>
+
           {/* Party Balance Summary Table */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-subtle overflow-hidden">
             <div className="overflow-x-auto">
@@ -646,12 +781,36 @@ export const RecoveriesPage: React.FC = () => {
                                   {party.company_name.charAt(0).toUpperCase()}
                                 </div>
                                 <div>
-                                  <p className="font-bold text-slate-900 text-sm">
-                                    {party.company_name}
-                                  </p>
-                                  <p className="text-[11px] text-slate-400 flex items-center gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="font-bold text-slate-900 text-sm">
+                                      {party.company_name}
+                                    </p>
+                                    {!hasBalance && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                        ✅ સંપૂર્ણ ચૂકતે
+                                      </span>
+                                    )}
+                                    {party.is_follow_up_due && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-slate-950 border border-amber-600 animate-pulse flex items-center gap-1">
+                                        <Bell size={10} />
+                                        <span>આજે ફોલો-અપ ({party.next_follow_up_date})</span>
+                                      </span>
+                                    )}
+                                    {!party.is_follow_up_due && party.next_follow_up_date && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 text-sky-800 border border-sky-200 flex items-center gap-1">
+                                        <Calendar size={10} />
+                                        <span>ફોલો-અપ: {party.next_follow_up_date}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
                                     {party.city && <span>{party.city}</span>}
                                     {party.phone && <span>• 📞 {party.phone}</span>}
+                                    {party.follow_up_notes && (
+                                      <span className="text-amber-800 italic font-medium">
+                                        • નોંધ: {party.follow_up_notes}
+                                      </span>
+                                    )}
                                   </p>
                                 </div>
                               </div>
@@ -712,7 +871,7 @@ export const RecoveriesPage: React.FC = () => {
                               )}
                             </td>
 
-                            {/* Actions: WhatsApp, Call, Record Payment */}
+                            {/* Actions: WhatsApp, Call, Follow-up, Record Payment */}
                             <td className="py-3 px-4 text-center whitespace-nowrap">
                               <div className="inline-flex items-center gap-1.5">
                                 {/* WhatsApp Message Button */}
@@ -734,6 +893,20 @@ export const RecoveriesPage: React.FC = () => {
                                   title={`Call ${party.company_name}`}
                                 >
                                   <Phone size={14} />
+                                </button>
+
+                                {/* Schedule Follow-up Button */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenFollowUp(party)}
+                                  className={`p-1.5 rounded-xl border transition-all cursor-pointer ${
+                                    party.is_follow_up_due
+                                      ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-400'
+                                      : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                                  }`}
+                                  title="Schedule Next Follow-up (+10 Days, etc.)"
+                                >
+                                  <Calendar size={14} className={party.is_follow_up_due ? 'text-amber-800' : 'text-slate-600'} />
                                 </button>
 
                                 {/* Record Payment Button */}
@@ -1311,7 +1484,7 @@ export const RecoveriesPage: React.FC = () => {
       )}
 
       {/* ======================================================== */}
-      {/* MODAL: Call Contacts Picker Dialog                        */}
+      {/* MODAL: Call Contacts Picker & Follow-up Scheduler         */}
       {/* ======================================================== */}
       {selectedPartyForCall && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
@@ -1345,11 +1518,98 @@ export const RecoveriesPage: React.FC = () => {
                   className="w-full px-4 py-2.5 bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 rounded-xl font-bold text-xs flex items-center justify-between transition-colors"
                 >
                   <span>📞 {selectedPartyForCall.phone}</span>
-                  <span className="text-[10px] bg-sky-200 px-2 py-0.5 rounded-full">Call Now</span>
+                  <span className="text-[10px] bg-sky-200 px-2 py-0.5 rounded-full font-bold">Call Now</span>
                 </a>
               ) : (
                 <p className="text-xs text-slate-400 italic">કોઈ ફોન નંબર સેવ નથી.</p>
               )}
+            </div>
+
+            {/* Follow-up Scheduler right in Call Dialog */}
+            <div className="pt-3 border-t border-slate-200 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Calendar size={13} className="text-[#0B3B24]" />
+                  <span>ફરી ફોલો-અપ ગોઠવો (Schedule Next Follow-up):</span>
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { label: '+3 દિવસ', days: 3 },
+                  { label: '+7 દિવસ', days: 7 },
+                  { label: '+10 દિવસ', days: 10 },
+                  { label: '+15 દિવસ', days: 15 },
+                ].map((item) => (
+                  <button
+                    key={item.days}
+                    type="button"
+                    onClick={() => {
+                      const d = new Date();
+                      d.setDate(d.getDate() + item.days);
+                      setFollowUpDate(d.toISOString().split('T')[0]);
+                    }}
+                    className="px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg text-[11px] font-bold text-amber-900 text-center cursor-pointer transition-colors"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                    તારીખ (Date):
+                  </label>
+                  <input
+                    type="date"
+                    value={followUpDate}
+                    onChange={(e) => setFollowUpDate(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                    નોંધ / વિગત (Remark):
+                  </label>
+                  <input
+                    type="text"
+                    value={followUpNotes}
+                    onChange={(e) => setFollowUpNotes(e.target.value)}
+                    placeholder="દા.ત. 10 દિવસ પછી પૂછવું"
+                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={!followUpDate || isSavingFollowUp}
+                onClick={async () => {
+                  if (!selectedPartyForCall || !followUpDate) return;
+                  try {
+                    setIsSavingFollowUp(true);
+                    await recoveriesApi.setFollowUp({
+                      buyer_contact_id: selectedPartyForCall.buyer_contact_id || undefined,
+                      buyer_id: selectedPartyForCall.buyer_id || undefined,
+                      party_name: selectedPartyForCall.company_name,
+                      next_follow_up_date: followUpDate,
+                      follow_up_notes: followUpNotes,
+                    });
+                    toast.success(`શ્રી ${selectedPartyForCall.company_name} માટે ${followUpDate} નું ફોલો-અપ સેવ થયું!`);
+                    setSelectedPartyForCall(null);
+                    setFollowUpDate('');
+                    setFollowUpNotes('');
+                    queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
+                    queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
+                  } catch (e) {
+                    toast.error('ફોલો-અપ સેવ કરવામાં ભૂલ આવી.');
+                  } finally {
+                    setIsSavingFollowUp(false);
+                  }
+                }}
+                className="w-full py-2 bg-[#0B3B24] hover:bg-[#124b30] text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Check size={13} />
+                <span>{isSavingFollowUp ? 'સેવ થાય છે...' : 'ફોલો-અપ સાચવો (Save Follow-up)'}</span>
+              </button>
             </div>
 
             <div className="pt-2 border-t border-slate-100 flex justify-end">
@@ -1359,6 +1619,223 @@ export const RecoveriesPage: React.FC = () => {
               >
                 બંધ કરો (Close)
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: Dedicated Follow-up Scheduler                      */}
+      {/* ======================================================== */}
+      {selectedPartyForFollowUp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-sm w-full border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="bg-[#0B3B24] text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Calendar size={18} />
+                <h3 className="font-bold text-sm">ફોલો-અપ ગોઠવો (Schedule Follow-up)</h3>
+              </div>
+              <button
+                onClick={() => setSelectedPartyForFollowUp(null)}
+                className="text-white/80 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="bg-amber-50 rounded-xl p-3 border border-amber-200">
+                <p className="text-xs text-amber-800 font-semibold uppercase">પાર્ટીનું નામ (Company)</p>
+                <p className="text-sm font-bold text-slate-900">{selectedPartyForFollowUp.company_name}</p>
+                <p className="text-xs font-bold text-rose-800 mt-1">
+                  બાકી રકમ: ₹ {selectedPartyForFollowUp.total_balance.toLocaleString('en-IN')}
+                </p>
+              </div>
+
+              {/* Quick Preset Buttons */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1.5">
+                  ઝડપી પસંદગી (Quick Days):
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    { label: '+3 દિવસ', days: 3 },
+                    { label: '+7 દિવસ', days: 7 },
+                    { label: '+10 દિવસ', days: 10 },
+                    { label: '+15 દિવસ', days: 15 },
+                  ].map((item) => (
+                    <button
+                      key={item.days}
+                      type="button"
+                      onClick={() => {
+                        const d = new Date();
+                        d.setDate(d.getDate() + item.days);
+                        setFollowUpDate(d.toISOString().split('T')[0]);
+                      }}
+                      className="px-2 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg text-xs font-bold text-amber-900 text-center cursor-pointer transition-colors"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Date Input */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  ફોલો-અપ તારીખ (Next Follow-up Date) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={followUpDate}
+                  onChange={(e) => setFollowUpDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  આ તારીખે આ પાર્ટી યાદીમાં સૌથી ઉપર દર્શાવાશે (Will show on top on this date).
+                </p>
+              </div>
+
+              {/* Notes */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  નોંધ / રીમાર્કસ (Remarks)
+                </label>
+                <textarea
+                  rows={2}
+                  value={followUpNotes}
+                  onChange={(e) => setFollowUpNotes(e.target.value)}
+                  placeholder="દા.ત. પાર્ટીએ કહ્યું કે 10 દિવસ પછી પૂછવું"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPartyForFollowUp(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-xl hover:bg-slate-200 cursor-pointer"
+                >
+                  રદ કરો (Cancel)
+                </button>
+                <button
+                  type="button"
+                  disabled={!followUpDate || isSavingFollowUp}
+                  onClick={handleSaveFollowUp}
+                  className="px-5 py-2 text-xs font-bold text-white bg-[#0B3B24] rounded-xl hover:bg-[#124b30] shadow-sm disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                >
+                  <Check size={14} />
+                  <span>{isSavingFollowUp ? 'સેવ થાય છે...' : 'સાચવો (Save Follow-up)'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: WhatsApp Payment Receipt Confirmation              */}
+      {/* ======================================================== */}
+      {paymentReceiptModal?.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="bg-emerald-700 text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Receipt size={18} />
+                <h3 className="font-bold text-sm">પેમેન્ટ પહોંચ (Payment Receipt Generated)</h3>
+              </div>
+              <button
+                onClick={() => setPaymentReceiptModal(null)}
+                className="text-white/80 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Receipt Visual Card */}
+              <div className="bg-slate-50 rounded-2xl border-2 border-dashed border-emerald-300 p-4 space-y-3">
+                <div className="text-center border-b border-slate-200 pb-2.5">
+                  <span className="text-xs font-black tracking-widest text-[#0B3B24] uppercase">
+                    જલારામ બ્રોકર્સ (JALARAM BROKERS)
+                  </span>
+                  <p className="text-[10px] text-slate-500">પેમેન્ટ સ્લિપ / પાવતી</p>
+                </div>
+
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 font-medium">વેપારી / બાયર:</span>
+                    <span className="font-bold text-slate-900">{paymentReceiptModal.partyName}</span>
+                  </div>
+                  {paymentReceiptModal.partyPhone && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-500 font-medium">મોબાઈલ નં:</span>
+                      <span className="font-mono text-slate-700">{paymentReceiptModal.partyPhone}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 font-medium">તારીખ:</span>
+                    <span className="font-mono font-bold text-slate-800">{paymentReceiptModal.paymentDate}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 font-medium">પેમેન્ટ મોડ:</span>
+                    <span className="font-semibold text-slate-800">{paymentReceiptModal.paymentMode}</span>
+                  </div>
+                  {paymentReceiptModal.referenceNumber && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-500 font-medium">રેફરન્સ / UTR:</span>
+                      <span className="font-mono text-slate-800">{paymentReceiptModal.referenceNumber}</span>
+                    </div>
+                  )}
+                  {paymentReceiptModal.billNumber && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-500 font-medium">બિલ નંબર:</span>
+                      <span className="font-mono text-slate-800">{paymentReceiptModal.billNumber}</span>
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-slate-200 flex justify-between items-center bg-emerald-50/80 -mx-4 -mb-3 px-4 py-2.5 rounded-b-xl">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-emerald-800 block">જમા થયેલ રકમ</span>
+                      <span className="text-lg font-black text-emerald-900 font-mono">
+                        ₹ {paymentReceiptModal.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] uppercase font-bold text-slate-500 block">નવી બાકી રકમ</span>
+                      <span className="text-sm font-black text-rose-800 font-mono">
+                        ₹ {paymentReceiptModal.newBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const rawPhone = paymentReceiptModal.partyPhone || '9898000000';
+                    const cleanPhone = rawPhone.replace(/[^\d]/g, '');
+                    const phoneWithCode = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+                    const msg = `*જલારામ બ્રોકર્સ (JALARAM BROKERS)*\n*પેમેન્ટ પહોંચ (PAYMENT RECEIPT)*\n---------------------------------\nતારીખ: ${paymentReceiptModal.paymentDate}\nબાયર વેપારી: *${paymentReceiptModal.partyName}*\n\nનમસ્તે 🙏\nઆપના તરફથી નીચે મુજબ પેમેન્ટ સફળતાપૂર્વક જમા થયેલ છે:\n\n✅ *જમા થયેલ રકમ: ₹ ${paymentReceiptModal.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}*\n• પેમેન્ટ મોડ: ${paymentReceiptModal.paymentMode}\n${paymentReceiptModal.referenceNumber ? `• રેફરન્સ / UTR: ${paymentReceiptModal.referenceNumber}\n` : ''}${paymentReceiptModal.billNumber ? `• બિલ નંબર: ${paymentReceiptModal.billNumber}\n` : ''}---------------------------------\n*નવી ચાલુ બાકી રકમ: ₹ ${paymentReceiptModal.newBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}*\n---------------------------------\nઆપના સહકાર બદલ આભાર.\n\nજલારામ બ્રોકર્સ, આણંદ\nસંપર્ક: 9898000000`;
+                    window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(msg)}`, '_blank');
+                  }}
+                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
+                >
+                  <MessageCircle size={16} />
+                  <span>📲 WhatsApp પર પહોંચ મોકલો (Send WhatsApp Receipt)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentReceiptModal(null)}
+                  className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                >
+                  પૂર્ણ / બંધ કરો (Done / Close)
+                </button>
+              </div>
             </div>
           </div>
         </div>

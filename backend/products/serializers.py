@@ -17,12 +17,22 @@ class CategorySerializer(serializers.ModelSerializer):
 
 class ProductSerializer(serializers.ModelSerializer):
     deals_count = serializers.IntegerField(read_only=True, default=0)
+    category_name = serializers.CharField(source='category.name', read_only=True, default='')
 
     class Meta:
         model = Product
         fields = [
             'id',
             'name',
+            'category',
+            'category_name',
+            'xfactory_rate',
+            'for_rate',
+            'price_unit',
+            'packing_size',
+            'packing_unit',
+            'packaging_type',
+            'available_units',
             'is_active',
             'deals_count',
             'created_at',

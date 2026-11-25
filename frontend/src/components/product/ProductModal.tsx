@@ -2,12 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Product } from '@/types';
 import { toast } from 'sonner';
-import { Sparkles, Check, Package } from 'lucide-react';
+import { Sparkles, Check, Package, DollarSign, Layers } from 'lucide-react';
 
 interface ProductModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: { name: string; is_active: boolean }) => Promise<void>;
+  onSubmit: (data: Partial<Product>) => Promise<void>;
   initialData?: Product | null;
   isLoading?: boolean;
 }
@@ -25,6 +25,14 @@ const COMMON_COMMODITIES = [
   'બિનોલા (Cottonseed)',
 ];
 
+const QUANTITY_UNIT_OPTIONS = [
+  { id: 'BAG', label: 'Bag (બોરી)' },
+  { id: 'MAN', label: 'Man (મણ / 20kg)' },
+  { id: 'TON', label: 'Tone (ટન)' },
+  { id: 'QUINTAL', label: 'Quintal (ક્વિન્ટલ)' },
+  { id: 'KG', label: 'Kg (કિલો)' },
+];
+
 export const ProductModal: React.FC<ProductModalProps> = ({
   isOpen,
   onClose,
@@ -37,14 +45,39 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState('');
+  const [xfactoryRate, setXfactoryRate] = useState<string>('');
+  const [forRate, setForRate] = useState<string>('');
+  const [priceUnit, setPriceUnit] = useState<string>('BAG');
+  const [packingSize, setPackingSize] = useState<string>('50');
+  const [packingUnit, setPackingUnit] = useState<string>('KG');
+  const [packagingType, setPackagingType] = useState<string>('50 KG Bag');
+  const [availableUnits, setAvailableUnits] = useState<string[]>(['BAG', 'MAN', 'TON', 'QUINTAL']);
   const [isActive, setIsActive] = useState(true);
 
   useEffect(() => {
     if (initialData) {
-      setName(initialData.name);
-      setIsActive(initialData.is_active);
+      setName(initialData.name || '');
+      setXfactoryRate(initialData.xfactory_rate ? String(initialData.xfactory_rate) : '');
+      setForRate(initialData.for_rate ? String(initialData.for_rate) : '');
+      setPriceUnit(initialData.price_unit || 'BAG');
+      setPackingSize(initialData.packing_size ? String(initialData.packing_size) : '50');
+      setPackingUnit(initialData.packing_unit || 'KG');
+      setPackagingType(initialData.packaging_type || `${initialData.packing_size || '50'} ${initialData.packing_unit || 'KG'} Bag`);
+      setAvailableUnits(
+        initialData.available_units && initialData.available_units.length > 0
+          ? initialData.available_units
+          : ['BAG', 'MAN', 'TON', 'QUINTAL']
+      );
+      setIsActive(initialData.is_active ?? true);
     } else {
       setName('');
+      setXfactoryRate('');
+      setForRate('');
+      setPriceUnit('BAG');
+      setPackingSize('50');
+      setPackingUnit('KG');
+      setPackagingType('50 KG Bag');
+      setAvailableUnits(['BAG', 'MAN', 'TON', 'QUINTAL']);
       setIsActive(true);
     }
   }, [initialData, isOpen]);
@@ -54,6 +87,29 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setTimeout(() => inputRef.current?.focus(), 100);
     }
   }, [isOpen]);
+
+  // Update packaging description when size or unit changes
+  const handleSizeChange = (val: string) => {
+    setPackingSize(val);
+    setPackagingType(`${val} ${packingUnit} Bag`);
+  };
+
+  const handleUnitChange = (val: string) => {
+    setPackingUnit(val);
+    setPackagingType(`${packingSize} ${val} Bag`);
+  };
+
+  const toggleAvailableUnit = (unitId: string) => {
+    if (availableUnits.includes(unitId)) {
+      if (availableUnits.length > 1) {
+        setAvailableUnits(availableUnits.filter((u) => u !== unitId));
+      } else {
+        toast.error('ઓછામાં ઓછું એક યુનિટ પસંદ કરવું જરૂરી છે (At least 1 unit required).');
+      }
+    } else {
+      setAvailableUnits([...availableUnits, unitId]);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,6 +121,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
     await onSubmit({
       name: trimmed,
+      xfactory_rate: xfactoryRate ? parseFloat(xfactoryRate) : 0,
+      for_rate: forRate ? parseFloat(forRate) : 0,
+      price_unit: priceUnit,
+      packing_size: packingSize ? parseFloat(packingSize) : 50,
+      packing_unit: packingUnit,
+      packaging_type: packagingType || `${packingSize} ${packingUnit} Bag`,
+      available_units: availableUnits,
       is_active: isActive,
     });
   };
@@ -80,9 +143,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       onClose={onClose}
       title={title}
       subtitle="જલારામ બ્રોકર્સ - કેટલ ફીડ અને ઓઇલ કેક પ્રોડક્ટ માસ્ટર"
-      maxWidth="md"
+      maxWidth="lg"
     >
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4 max-h-[75vh] overflow-y-auto px-1">
         {/* Commodity / Product Name */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -101,13 +164,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             />
           </div>
           <p className="text-[11px] text-slate-500">
-            સૌદા એન્ટ્રી (F6), પેન્ડિંગ ઓર્ડર અને ટાર્ગેટમાં આ નામ દેખાશે.
+            સૌદા એન્ટ્રી (F6), પેન્ડિંગ ઓર્ડર અને રિકવરીમાં આ નામ દેખાશે.
           </p>
         </div>
 
         {/* Quick Suggestion Chips */}
         {!isEditing && (
-          <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100 space-y-2">
+          <div className="p-2.5 bg-emerald-50/60 rounded-xl border border-emerald-100 space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
               <Sparkles size={14} className="text-emerald-700" />
               <span>વારંવાર વપરાતી કોમોડિટીઝ (Quick Suggestions):</span>
@@ -127,6 +190,160 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             </div>
           </div>
         )}
+
+        {/* Rates: Ex-Factory Rate & F.O.R. Rate */}
+        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wider">
+            <DollarSign size={14} className="text-[#0B3B24]" />
+            <span>ભાવ વિગત (Pricing & Rates):</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Ex-Factory Rate */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Ex-Factory / મીલ રેટ (₹):
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={xfactoryRate}
+                  onChange={(e) => setXfactoryRate(e.target.value)}
+                  placeholder="દા.ત. 1450"
+                  className="w-full pl-7 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+                />
+              </div>
+            </div>
+
+            {/* F.O.R. Rate (Delivered) */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                F.O.R. / પહોંચ રેટ (₹):
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={forRate}
+                  onChange={(e) => setForRate(e.target.value)}
+                  placeholder="દા.ત. 1500"
+                  className="w-full pl-7 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-emerald-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+                />
+              </div>
+            </div>
+
+            {/* Price Unit */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                રેટ યુનિટ (Per Unit):
+              </label>
+              <select
+                value={priceUnit}
+                onChange={(e) => setPriceUnit(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+              >
+                <option value="BAG">Per BAG (બોરી દીઠ)</option>
+                <option value="MAN">Per મણ (20 KG)</option>
+                <option value="TON">Per TON (ટન)</option>
+                <option value="QUINTAL">Per QUINTAL (ક્વિન્ટલ)</option>
+                <option value="KG">Per KG (કિલો)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Packaging Size & Unit Configuration */}
+        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wider">
+            <Layers size={14} className="text-[#0B3B24]" />
+            <span>પેકિંગ અને વજન (Packaging Size & Weight):</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            {/* Weight / Size Number */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                વજન / સાઈઝ નંબર (Weight No):
+              </label>
+              <input
+                type="number"
+                step="any"
+                value={packingSize}
+                onChange={(e) => handleSizeChange(e.target.value)}
+                placeholder="દા.ત. 20 અથવા 50"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+              />
+            </div>
+
+            {/* Weight Unit */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                વજન યુનિટ (Weight Unit):
+              </label>
+              <select
+                value={packingUnit}
+                onChange={(e) => handleUnitChange(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+              >
+                <option value="KG">KG (કિલોગ્રામ)</option>
+                <option value="BAG">BAG (બોરી)</option>
+                <option value="QUINTAL">QUINTAL (ક્વિન્ટલ / 100kg)</option>
+                <option value="TON">TON (ટન / 1000kg)</option>
+                <option value="MAN">MAN (મણ / 20kg)</option>
+              </select>
+            </div>
+
+            {/* Packaging Display Label */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                પેકિંગ દર્શાવવા માટે (Packaging Name):
+              </label>
+              <input
+                type="text"
+                value={packagingType}
+                onChange={(e) => setPackagingType(e.target.value)}
+                placeholder="દા.ત. 50 KG Bag / Loose Bulk"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+              />
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-500 italic">
+            ઉદાહરણ: જો બોરી 20 કિલોની હોય તો નંબરમાં <strong>20</strong> અને યુનિટમાં <strong>KG</strong> સિલેક્ટ કરો (એટલે '20 KG Bag' બનશે).
+          </p>
+        </div>
+
+        {/* Available Quantity Units (Tone, Man, Bag, Quintal, Kg) */}
+        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+          <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
+            આ પ્રોડક્ટ કયા કયા જથ્થામાં ઉપલબ્ધ છે? (Available Quantity Units):
+          </label>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {QUANTITY_UNIT_OPTIONS.map((opt) => {
+              const isSelected = availableUnits.includes(opt.id);
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => toggleAvailableUnit(opt.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs ${
+                    isSelected
+                      ? 'bg-[#0B3B24] text-white border-[#0B3B24]'
+                      : 'bg-white text-slate-600 border-slate-300 hover:border-slate-400'
+                  }`}
+                >
+                  <Check size={12} className={isSelected ? 'text-emerald-300' : 'opacity-0'} />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-slate-500">
+            સૌદા એન્ટ્રી (F6) વખતે અહીં પસંદ કરેલા યુનિટ્સ આપોઆપ જોવા મળશે.
+          </p>
+        </div>
 
         {/* Status Toggle */}
         <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-xl">

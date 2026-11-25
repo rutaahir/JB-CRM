@@ -82,6 +82,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {product.name}
         </h4>
 
+        {/* Pricing & Packaging Badges */}
+        <div className="mt-2 space-y-1">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span className="text-slate-500 text-[11px]">Ex-Factory:</span>
+            <span className="font-mono text-emerald-800">₹{Number(product.xfactory_rate || 0).toLocaleString('en-IN')}/{product.price_unit || 'BAG'}</span>
+          </div>
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span className="text-slate-500 text-[11px]">F.O.R.:</span>
+            <span className="font-mono text-sky-800">₹{Number(product.for_rate || 0).toLocaleString('en-IN')}/{product.price_unit || 'BAG'}</span>
+          </div>
+          <div className="pt-1">
+            <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
+              📦 {product.packaging_type || `${product.packing_size || 50} ${product.packing_unit || 'KG'} Bag`}
+            </span>
+          </div>
+        </div>
+
         {/* Deals Count */}
         <div className="mt-2.5">
           {hasDeals ? (

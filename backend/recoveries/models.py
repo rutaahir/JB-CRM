@@ -38,6 +38,8 @@ class RecoveryRecord(models.Model):
     statement = models.ForeignKey('statements.UploadedStatement', on_delete=models.SET_NULL, null=True, blank=True, related_name='recovery_records', verbose_name="Imported From Statement")
     last_reminder_sent_at = models.DateTimeField(null=True, blank=True, verbose_name="Last WhatsApp Reminder Sent At")
     reminder_count = models.IntegerField(default=0, verbose_name="Follow-up Reminder Count")
+    next_follow_up_date = models.DateField(null=True, blank=True, db_index=True, verbose_name="Next Follow-up Date")
+    follow_up_notes = models.TextField(blank=True, default='', verbose_name="Follow-up Remarks / Promise")
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

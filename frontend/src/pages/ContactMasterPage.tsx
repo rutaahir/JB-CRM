@@ -279,22 +279,34 @@ export const ContactMasterPage: React.FC = () => {
     }
   };
 
-  // WhatsApp / SMS click-to-send
+  // WhatsApp click-to-send contact details
   const handleWhatsApp = () => {
     const rawMobile = formData.mobile_1?.trim() || '';
-    const isPlaceholder = ['9898000000', '1414141414', '9999999999', '0000000000'].includes(rawMobile);
     if (!rawMobile) {
-      toast.error('No mobile number entered for SMS / WhatsApp.');
+      toast.error('કૃપા કરી મોબાઈલ નંબર દાખલ કરો (Please enter mobile number to send WhatsApp).');
       return;
     }
+    const isPlaceholder = ['9898000000', '1414141414', '9999999999', '0000000000'].includes(rawMobile);
     if (isPlaceholder) {
-      toast.error('WhatsApp link disabled: Contact has a placeholder or dummy mobile number.');
+      toast.error('ડમી / પ્લેસહોલ્ડર નંબર પર વોટ્સએપ મોકલી શકાશે નહીં.');
       return;
     }
-    const url = formatWhatsAppUrl(
-      rawMobile,
-      `Namaste ${formData.name}, greetings from Jalaram Brokers.`
-    );
+
+    const partyTypeLabel = formData.party_type === 'COMPANY_MILL' ? 'મીલ / સપ્લાયર કંપની (Mill / Seller)' : 'વેપારી (Buyer Trader)';
+    const fullAddress = [formData.address, formData.area, formData.city, formData.pin_code ? `- ${formData.pin_code}` : ''].filter(Boolean).join(', ');
+
+    const message = `*જલારામ બ્રોકર્સ (JALARAM BROKERS)*
+📋 *સંપર્ક વિગત (Contact Master Record)*
+━━━━━━━━━━━━━━━━━━━━
+🔹 *કોડ (Party Code)*: ${formData.code || 'N/A'}
+🔹 *પાર્ટીનું નામ*: ${formData.name || 'N/A'}
+🔹 *પ્રકાર*: ${partyTypeLabel}
+${formData.contact_person_1 ? `👤 *સંપર્ક વ્યક્તિ ૧*: ${formData.contact_person_1}\n` : ''}${formData.contact_person_2 ? `👤 *સંપર્ક વ્યક્તિ ૨*: ${formData.contact_person_2}\n` : ''}📱 *મોબાઈલ ૧*: ${formData.mobile_1}
+${formData.mobile_2 ? `📱 *મોબાઈલ ૨*: ${formData.mobile_2}\n` : ''}${formData.phone_office_1 ? `☎️ *ઓફિસ ફોન*: ${formData.phone_office_1}\n` : ''}📍 *સરનામું / સ્ટેશન*: ${fullAddress || formData.city || 'Gujarat'}
+${formData.gst_no ? `🏛️ *GST No*: ${formData.gst_no}\n` : ''}${formData.pan_no ? `🪪 *PAN No*: ${formData.pan_no}\n` : ''}${formData.bank_name ? `🏦 *બેંક વિગત*: ${formData.bank_name} ${formData.account_no ? `| A/c: ${formData.account_no}` : ''} ${formData.ifsc_code ? `| IFSC: ${formData.ifsc_code}` : ''}\n` : ''}━━━━━━━━━━━━━━━━━━━━
+જલારામ બ્રોકર્સ - કેટલ ફીડ અને ઓઇલ કેક બ્રોકરેજ`;
+
+    const url = formatWhatsAppUrl(rawMobile, message);
     window.open(url, '_blank');
   };
 
@@ -589,11 +601,11 @@ export const ContactMasterPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleWhatsApp}
-                      className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg text-xs font-semibold text-emerald-800 shrink-0 cursor-pointer flex items-center gap-1.5 transition-all shadow-2xs"
-                      title="Send WhatsApp or SMS greeting"
+                      className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shrink-0 cursor-pointer flex items-center gap-1.5 transition-all shadow-2xs"
+                      title="Share contact details on WhatsApp"
                     >
-                      <MessageCircle size={14} className="text-emerald-700" />
-                      For SMS
+                      <MessageCircle size={14} />
+                      WhatsApp
                     </button>
                   </div>
                 </div>
@@ -1042,11 +1054,11 @@ export const ContactMasterPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleWhatsApp}
-                className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-all"
-                title="Send WhatsApp or SMS"
+                className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-all"
+                title="Share full contact details via WhatsApp"
               >
-                <MessageCircle size={14} className="text-emerald-700" />
-                <span>SMS</span>
+                <MessageCircle size={14} />
+                <span>WhatsApp</span>
               </button>
             </div>
           </div>

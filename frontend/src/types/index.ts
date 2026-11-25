@@ -72,11 +72,17 @@ export interface Product {
   deals_count?: number;
   category?: number | null;
   category_name?: string;
+  xfactory_rate?: number | string;
+  for_rate?: number | string;
+  price_unit?: string;
+  packing_size?: number | string;
+  packing_unit?: string;
+  packaging_type?: string;
+  available_units?: string[];
   brand?: string;
   description?: string;
   image?: string | null;
   price?: string | number | null;
-  price_unit?: string;
   packaging?: string;
   protein_percent?: string | number | null;
   seller?: number | null;
@@ -249,6 +255,8 @@ export interface RecoveryRecord {
   statement?: number | null;
   last_reminder_sent_at?: string | null;
   reminder_count?: number;
+  next_follow_up_date?: string | null;
+  follow_up_notes?: string;
   payments?: PaymentReceipt[];
   overdue_days?: number;
   is_overdue?: boolean;

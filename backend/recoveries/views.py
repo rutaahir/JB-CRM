@@ -24,9 +24,11 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
         """
         Returns company-wise cumulative balance summary:
         Total Billed, Total Paid, Net Remaining Outstanding, Pending Bills Count,
-        Oldest Overdue Days, Contact info, and list of unpaid bills.
+        Oldest Overdue Days, Contact info, Next Follow-up Date, Follow-up notes,
+        and list of unpaid bills.
         """
         qs = self.get_queryset()
+        today = timezone.now().date()
         
         parties = {}
         for rec in qs:
@@ -54,6 +56,8 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
                     'max_overdue_days': 0,
                     'last_reminder_sent_at': None,
                     'reminder_count': 0,
+                    'next_follow_up_date': None,
+                    'follow_up_notes': '',
                     'bills': []
                 }
             
@@ -74,6 +78,13 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
                     p['last_reminder_sent_at'] = rec.last_reminder_sent_at
             p['reminder_count'] += (rec.reminder_count or 0)
 
+            # Latest follow-up date and notes
+            if rec.next_follow_up_date:
+                if not p['next_follow_up_date'] or rec.next_follow_up_date < p['next_follow_up_date']:
+                    p['next_follow_up_date'] = rec.next_follow_up_date
+            if rec.follow_up_notes and not p['follow_up_notes']:
+                p['follow_up_notes'] = rec.follow_up_notes
+
             p['bills'].append({
                 'id': rec.id,
                 'bill_number': rec.bill_number,
@@ -85,10 +96,21 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
                 'status': rec.status,
                 'overdue_days': rec.overdue_days,
                 'is_overdue': rec.is_overdue,
+                'next_follow_up_date': rec.next_follow_up_date.strftime('%Y-%m-%d') if rec.next_follow_up_date else None,
+                'follow_up_notes': rec.follow_up_notes or '',
             })
 
         result = []
         for p in parties.values():
+            fu_date_str = p['next_follow_up_date'].strftime('%Y-%m-%d') if p['next_follow_up_date'] else None
+            is_fu_due = False
+            days_until_fu = 9999
+            if p['next_follow_up_date']:
+                delta = (p['next_follow_up_date'] - today).days
+                days_until_fu = delta
+                if delta <= 0:
+                    is_fu_due = True
+
             result.append({
                 'party_key': p['party_key'],
                 'buyer_contact_id': p['buyer_contact_id'],
@@ -105,10 +127,27 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
                 'max_overdue_days': p['max_overdue_days'],
                 'last_reminder_sent_at': p['last_reminder_sent_at'].isoformat() if p['last_reminder_sent_at'] else None,
                 'reminder_count': p['reminder_count'],
+                'next_follow_up_date': fu_date_str,
+                'follow_up_notes': p['follow_up_notes'] or '',
+                'is_follow_up_due': is_fu_due,
+                'days_until_follow_up': days_until_fu,
                 'bills': p['bills'],
             })
 
-        result.sort(key=lambda x: x['total_balance'], reverse=True)
+        # Smart sorting:
+        # Priority 0: Follow-up is DUE today or in past -> SHOW ON TOP!
+        # Priority 1: Outstanding balance > 0 (highest balance first)
+        # Priority 2: Future follow-up scheduled
+        # Priority 3: Fully paid
+        def sort_priority(item):
+            if item['is_follow_up_due']:
+                return (0, item['days_until_follow_up'], -item['total_balance'])
+            elif item['total_balance'] > 0:
+                return (1, -item['total_balance'], item['days_until_follow_up'])
+            else:
+                return (2, -item['total_paid'], item['days_until_follow_up'])
+
+        result.sort(key=sort_priority)
         return Response(result)
 
     @action(detail=False, methods=['get'])
@@ -204,9 +243,52 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
         return Response({
             'success': True,
             'message': f'Payment of ₹{amount} recorded successfully.',
+            'party_name': recovery.buyer_name,
+            'party_phone': recovery.buyer_phone,
+            'bill_number': recovery.bill_number,
+            'amount_paid': float(amount),
             'new_balance': float(recovery.balance_amount),
+            'payment_date': str(payment_date or timezone.now().date()),
+            'payment_mode': payment_mode,
+            'reference_number': ref_no,
             'status': recovery.status,
             'payment': PaymentReceiptSerializer(payment).data
+        })
+
+    @action(detail=False, methods=['post'])
+    def set_follow_up(self, request):
+        """
+        Sets follow-up date and remarks for a party or specific recovery bills.
+        """
+        buyer_contact_id = request.data.get('buyer_contact_id')
+        buyer_id = request.data.get('buyer_id')
+        party_name = request.data.get('party_name', '').strip()
+        bill_ids = request.data.get('bill_ids', [])
+        next_date = request.data.get('next_follow_up_date')
+        notes = request.data.get('follow_up_notes', '').strip()
+
+        if not next_date:
+            return Response({'error': 'next_follow_up_date is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        qs = RecoveryRecord.objects.all()
+        if bill_ids:
+            qs = qs.filter(id__in=bill_ids)
+        elif buyer_contact_id:
+            qs = qs.filter(buyer_contact_id=buyer_contact_id)
+        elif buyer_id:
+            qs = qs.filter(buyer_id=buyer_id)
+        elif party_name:
+            qs = qs.filter(buyer_name__iexact=party_name)
+        else:
+            return Response({'error': 'Party or bills must be specified'}, status=status.HTTP_400_BAD_REQUEST)
+
+        updated = qs.update(next_follow_up_date=next_date, follow_up_notes=notes)
+        return Response({
+            'success': True,
+            'message': f'Follow-up scheduled for {next_date}. Updated {updated} bills.',
+            'next_follow_up_date': next_date,
+            'follow_up_notes': notes,
+            'updated_count': updated
         })
 
     @action(detail=False, methods=['post'])
@@ -248,6 +330,9 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
 
         if not bills:
             return Response({'error': 'No outstanding bills found to allocate payment against.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        target_party_name = bills[0].buyer_name
+        target_party_phone = bills[0].buyer_phone
 
         remaining_cash = total_amount
         remaining_ded = total_deduction
@@ -295,9 +380,25 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
                         'new_status': bill.status
                     })
 
+        # Calculate remaining total balance for buyer
+        if buyer_contact_id:
+            rem_qs = RecoveryRecord.objects.filter(buyer_contact_id=buyer_contact_id)
+        elif buyer_id:
+            rem_qs = RecoveryRecord.objects.filter(buyer_id=buyer_id)
+        else:
+            rem_qs = RecoveryRecord.objects.filter(buyer_name__iexact=target_party_name)
+        new_total_balance = float(rem_qs.aggregate(s=Sum('balance_amount'))['s'] or Decimal('0.00'))
+
         return Response({
             'success': True,
             'message': f"Successfully allocated ₹{total_amount} across {len(allocated_receipts)} bills.",
+            'party_name': target_party_name,
+            'party_phone': target_party_phone,
+            'amount_paid': float(total_amount),
+            'new_balance': new_total_balance,
+            'payment_date': str(payment_date),
+            'payment_mode': payment_mode,
+            'reference_number': ref_no,
             'unallocated_remaining': float(remaining_cash),
             'allocated_receipts': allocated_receipts
         })

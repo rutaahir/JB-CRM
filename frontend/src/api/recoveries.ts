@@ -40,6 +40,10 @@ export interface PartyBalanceSummary {
   max_overdue_days: number;
   last_reminder_sent_at: string | null;
   reminder_count: number;
+  next_follow_up_date?: string | null;
+  follow_up_notes?: string;
+  is_follow_up_due?: boolean;
+  days_until_follow_up?: number;
   bills: Array<{
     id: number;
     bill_number: string;
@@ -51,6 +55,8 @@ export interface PartyBalanceSummary {
     status: string;
     overdue_days: number;
     is_overdue: boolean;
+    next_follow_up_date?: string | null;
+    follow_up_notes?: string;
   }>;
 }
 
@@ -129,6 +135,24 @@ export const recoveriesApi = {
       message: string;
       timestamp: string;
     }>('/recoveries/log_reminder/', data);
+    return response.data;
+  },
+
+  setFollowUp: async (data: {
+    buyer_contact_id?: number | string;
+    buyer_id?: number | string;
+    party_name?: string;
+    bill_ids?: number[];
+    next_follow_up_date: string;
+    follow_up_notes?: string;
+  }) => {
+    const response = await apiClient.post<{
+      success: boolean;
+      message: string;
+      next_follow_up_date: string;
+      follow_up_notes: string;
+      updated_count: number;
+    }>('/recoveries/set_follow_up/', data);
     return response.data;
   },
 

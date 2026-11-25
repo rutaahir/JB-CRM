@@ -113,7 +113,7 @@ export const ProductsPage: React.FC = () => {
   };
 
   // Modal Save (Add / Update)
-  const handleSaveProduct = async (data: { name: string; is_active: boolean }) => {
+  const handleSaveProduct = async (data: Partial<Product>) => {
     try {
       setActionLoading(true);
       if (selectedProduct) {

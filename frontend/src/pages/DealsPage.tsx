@@ -379,6 +379,7 @@ export const DealsPage: React.FC = () => {
         seller_name: millObj ? millObj.name : '',
         product: parseInt(formData.product_id),
         product_name: productObj ? productObj.name : '',
+        packaging: productObj ? (productObj.packaging_type || `${productObj.packing_size || 50} ${productObj.packing_unit || 'KG'} Bag`) : '50 kg Bag',
         rate: rateNum,
         rate_unit: formData.rate_unit,
         quantity: qtyNum,
@@ -646,7 +647,7 @@ export const DealsPage: React.FC = () => {
               </div>
 
               {/* Row 4: Product with Manage Products link */}
-              <div className="grid grid-cols-1 gap-4">
+              <div className="grid grid-cols-1 gap-2">
                 <div className="flex items-center gap-3">
                   <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
                     *Product:
@@ -659,7 +660,14 @@ export const DealsPage: React.FC = () => {
                         if (e.target.value === '__add_new__') {
                           setIsProductModalOpen(true);
                         } else {
-                          setFormData({ ...formData, product_id: e.target.value });
+                          const pId = e.target.value;
+                          const found = products.find((p) => p.id.toString() === pId);
+                          setFormData((prev) => ({
+                            ...prev,
+                            product_id: pId,
+                            rate: prev.rate || (found?.xfactory_rate ? String(found.xfactory_rate) : ''),
+                            rate_unit: (found?.price_unit as any) || prev.rate_unit || 'BAG',
+                          }));
                         }
                       }}
                       className="flex-1 px-3 py-1.5 text-xs font-semibold border border-slate-300 bg-white text-slate-800 rounded focus:ring-1 focus:ring-[#1b4332] focus:outline-none"
@@ -668,7 +676,7 @@ export const DealsPage: React.FC = () => {
                       <option value="">-- Select Commodity Product --</option>
                       {activeProducts.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name}
+                          {p.name} {p.xfactory_rate ? `(Ex-Fac: ₹${p.xfactory_rate})` : ''}
                         </option>
                       ))}
                       <option value="__add_new__" className="text-emerald-700 font-bold bg-emerald-50">
@@ -686,6 +694,64 @@ export const DealsPage: React.FC = () => {
                     </button>
                   </div>
                 </div>
+
+                {/* Product Rates & Packing Details Helper Box */}
+                {(() => {
+                  const selProd = products.find((p) => p.id.toString() === formData.product_id);
+                  if (!selProd) return null;
+                  return (
+                    <div className="ml-0 md:ml-35 p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-lg text-xs space-y-1.5 animate-in fade-in">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-slate-700">ભાવ સૂચનો (Quick Rates):</span>
+                          {Number(selProd.xfactory_rate || 0) > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setFormData((prev) => ({ ...prev, rate: String(selProd.xfactory_rate), rate_unit: (selProd.price_unit as any) || 'BAG' }))}
+                              className="px-2 py-0.5 rounded bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                              title="Click to apply Ex-Factory Rate"
+                            >
+                              🏭 Ex-Factory: ₹{Number(selProd.xfactory_rate).toLocaleString('en-IN')}
+                            </button>
+                          )}
+                          {Number(selProd.for_rate || 0) > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setFormData((prev) => ({ ...prev, rate: String(selProd.for_rate), rate_unit: (selProd.price_unit as any) || 'BAG' }))}
+                              className="px-2 py-0.5 rounded bg-white hover:bg-sky-100 border border-sky-300 text-sky-900 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                              title="Click to apply F.O.R. Rate"
+                            >
+                              🚚 F.O.R.: ₹{Number(selProd.for_rate).toLocaleString('en-IN')}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 font-bold text-[11px]">
+                            📦 {selProd.packaging_type || `${selProd.packing_size || 50} ${selProd.packing_unit || 'KG'} Bag`}
+                          </span>
+                        </div>
+                      </div>
+
+                      {selProd.available_units && selProd.available_units.length > 0 && (
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-600 flex-wrap">
+                          <span className="font-bold text-slate-700">ઉપલબ્ધ જથ્થા યુનિટ્સ:</span>
+                          {selProd.available_units.map((u: string) => (
+                            <button
+                              key={u}
+                              type="button"
+                              onClick={() => setFormData((prev) => ({ ...prev, quantity_unit: u as any, rate_unit: u as any }))}
+                              className="px-1.5 py-0.5 rounded bg-white hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-[10px] cursor-pointer"
+                              title={`Set ${u} unit`}
+                            >
+                              {u}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Row 5: Rate + Rate Unit & Quantity + Quantity Unit */}
@@ -713,6 +779,9 @@ export const DealsPage: React.FC = () => {
                     >
                       <option value="BAG">₹ / BAG</option>
                       <option value="મણ">₹ / મણ</option>
+                      <option value="TON">₹ / TON</option>
+                      <option value="QUINTAL">₹ / QUINTAL</option>
+                      <option value="KG">₹ / KG</option>
                     </select>
                   </div>
                 </div>
@@ -740,6 +809,9 @@ export const DealsPage: React.FC = () => {
                     >
                       <option value="BAG">BAG</option>
                       <option value="મણ">મણ</option>
+                      <option value="TON">TON</option>
+                      <option value="QUINTAL">QUINTAL</option>
+                      <option value="KG">KG</option>
                     </select>
                   </div>
                 </div>

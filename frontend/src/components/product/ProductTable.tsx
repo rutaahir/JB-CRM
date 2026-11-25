@@ -31,9 +31,10 @@ export const ProductTable: React.FC<ProductTableProps> = ({
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
               <th className="py-3 px-4 sm:px-6">કોમોડિટી પ્રોડક્ટ (Product Name)</th>
+              <th className="py-3 px-4">ભાવ (Rates - Ex-Factory / FOR)</th>
+              <th className="py-3 px-4">પેકિંગ અને ઉપલબ્ધ યુનિટ્સ (Units)</th>
               <th className="py-3 px-4">સ્થિતિ (Trading Status)</th>
-              <th className="py-3 px-4">સૌદા સંખ્યા (Deals Booked)</th>
-              <th className="py-3 px-4">નોંધણી તારીખ (Added Date)</th>
+              <th className="py-3 px-4">સૌદા (Deals)</th>
               <th className="py-3 px-4 text-center">ક્રિયાઓ (Actions)</th>
             </tr>
           </thead>
@@ -41,14 +42,14 @@ export const ProductTable: React.FC<ProductTableProps> = ({
             {isLoading ? (
               Array.from({ length: 6 }).map((_, idx) => (
                 <tr key={idx} className="animate-pulse">
-                  <td colSpan={5} className="py-3.5 px-6">
+                  <td colSpan={6} className="py-3.5 px-6">
                     <div className="h-5 bg-slate-200 rounded w-full" />
                   </td>
                 </tr>
               ))
             ) : products.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-12 text-center text-slate-400">
+                <td colSpan={6} className="py-12 text-center text-slate-400">
                   <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
                     <Package size={24} />
                   </div>
@@ -77,8 +78,40 @@ export const ProductTable: React.FC<ProductTableProps> = ({
                         </div>
                         <div>
                           <p className="font-bold text-slate-900 text-sm">{p.name}</p>
-                          <p className="text-[11px] text-slate-400 font-medium">ID: #{p.id}</p>
+                          <p className="text-[11px] text-slate-400 font-medium">ID: #{p.id} {p.category_name ? `• ${p.category_name}` : ''}</p>
                         </div>
+                      </div>
+                    </td>
+
+                    {/* Rates (Ex-Factory & F.O.R.) */}
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-bold text-slate-800">
+                          Ex-Factory: <span className="font-mono text-emerald-800 font-extrabold">₹{Number(p.xfactory_rate || 0).toLocaleString('en-IN')}</span>
+                          <span className="text-[10px] text-slate-400 ml-1">/{p.price_unit || 'BAG'}</span>
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-600">
+                          F.O.R.: <span className="font-mono text-sky-800 font-extrabold">₹{Number(p.for_rate || 0).toLocaleString('en-IN')}</span>
+                          <span className="text-[10px] text-slate-400 ml-1">/{p.price_unit || 'BAG'}</span>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Packaging & Available Units */}
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="space-y-1">
+                        <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[11px] border border-slate-200">
+                          📦 {p.packaging_type || `${p.packing_size || 50} ${p.packing_unit || 'KG'} Bag`}
+                        </span>
+                        {p.available_units && p.available_units.length > 0 && (
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {p.available_units.map((u) => (
+                              <span key={u} className="px-1.5 py-0.2 rounded text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                                {u}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </td>
 

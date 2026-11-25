@@ -24,7 +24,7 @@ export const productsApi = {
     return res.data;
   },
 
-  createProduct: async (data: { name: string; is_active?: boolean }): Promise<Product> => {
+  createProduct: async (data: Partial<Product>): Promise<Product> => {
     const res = await apiClient.post<Product>('/products/', data);
     return res.data;
   },
