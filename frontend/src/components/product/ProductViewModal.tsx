@@ -2,7 +2,7 @@ import React from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Product } from '@/types';
 import { formatDate } from '@/lib/utils';
-import { Package, Handshake, Calendar, Tag, ShieldCheck } from 'lucide-react';
+import { Package, Handshake, Calendar, Tag, ShieldCheck, Coins, DollarSign } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 interface ProductViewModalProps {
@@ -62,6 +62,44 @@ export const ProductViewModal: React.FC<ProductViewModalProps> = ({
 
         {/* Specifications Grid */}
         <div className="grid grid-cols-2 gap-3 text-sm">
+          {/* Rates */}
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center gap-3">
+            <DollarSign size={18} className="text-emerald-700 shrink-0" />
+            <div>
+              <p className="text-xs text-slate-400 uppercase font-semibold">Ex-Factory / F.O.R.</p>
+              <p className="font-bold text-slate-900 text-xs">
+                ₹{Number(product.xfactory_rate || 0)} / ₹{Number(product.for_rate || 0)}
+                <span className="text-slate-400 font-normal ml-1">/{product.price_unit || 'BAG'}</span>
+              </p>
+            </div>
+          </div>
+
+          {/* Packaging */}
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center gap-3">
+            <Package size={18} className="text-[#0B3B24] shrink-0" />
+            <div>
+              <p className="text-xs text-slate-400 uppercase font-semibold">Packaging Size</p>
+              <p className="font-bold text-slate-900 text-xs">
+                {product.packaging_type || `${product.packing_size || 50} ${product.packing_unit || 'KG'} Bag`}
+              </p>
+            </div>
+          </div>
+
+          {/* Brokerage / Commission */}
+          <div className="p-3 bg-blue-50/70 rounded-xl border border-blue-200/80 flex items-center gap-3 col-span-2">
+            <Coins size={18} className="text-blue-700 shrink-0" />
+            <div className="flex-1">
+              <p className="text-xs text-blue-900 uppercase font-bold">દલાલી / કમિશન રેટ (Brokerage Rates)</p>
+              <div className="flex items-center justify-between text-xs font-semibold mt-1">
+                <span>સેલર કમિશન: <strong className="text-emerald-800">₹{Number(product.seller_commission_rate || 0)}</strong>/{product.commission_unit || 'BAG'}</span>
+                <span>બાયર કમિશન: <strong className="text-sky-800">₹{Number(product.buyer_commission_rate || 0)}</strong>/{product.commission_unit || 'BAG'}</span>
+                <span className="bg-blue-100 text-blue-950 px-2 py-0.5 rounded font-black">
+                  કુલ: ₹{(Number(product.seller_commission_rate || 0) + Number(product.buyer_commission_rate || 0))}
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center gap-3">
             <Handshake size={18} className="text-emerald-700 shrink-0" />
             <div>

@@ -32,9 +32,11 @@ export const ProductTable: React.FC<ProductTableProps> = ({
             <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
               <th className="py-3 px-4 sm:px-6">કોમોડિટી પ્રોડક્ટ (Product Name)</th>
               <th className="py-3 px-4">ભાવ (Rates - Ex-Factory / FOR)</th>
+              <th className="py-3 px-4">દલાલી / કમિશન (Commission)</th>
               <th className="py-3 px-4">પેકિંગ અને ઉપલબ્ધ યુનિટ્સ (Units)</th>
               <th className="py-3 px-4">સ્થિતિ (Trading Status)</th>
               <th className="py-3 px-4">સૌદા (Deals)</th>
+              <th className="py-3 px-4">તારીખ (Date)</th>
               <th className="py-3 px-4 text-center">ક્રિયાઓ (Actions)</th>
             </tr>
           </thead>
@@ -42,14 +44,14 @@ export const ProductTable: React.FC<ProductTableProps> = ({
             {isLoading ? (
               Array.from({ length: 6 }).map((_, idx) => (
                 <tr key={idx} className="animate-pulse">
-                  <td colSpan={6} className="py-3.5 px-6">
+                  <td colSpan={8} className="py-3.5 px-6">
                     <div className="h-5 bg-slate-200 rounded w-full" />
                   </td>
                 </tr>
               ))
             ) : products.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-12 text-center text-slate-400">
+                <td colSpan={8} className="py-12 text-center text-slate-400">
                   <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
                     <Package size={24} />
                   </div>
@@ -93,6 +95,26 @@ export const ProductTable: React.FC<ProductTableProps> = ({
                         <div className="text-[11px] font-semibold text-slate-600">
                           F.O.R.: <span className="font-mono text-sky-800 font-extrabold">₹{Number(p.for_rate || 0).toLocaleString('en-IN')}</span>
                           <span className="text-[10px] text-slate-400 ml-1">/{p.price_unit || 'BAG'}</span>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Commission (Seller & Buyer Middleman Brokerage) */}
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-0.5 text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                            <span className="text-[10px] text-emerald-600 font-normal">સેલર:</span>
+                            <span className="font-mono font-black">₹{Number(p.seller_commission_rate || 0)}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 text-sky-800 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200">
+                            <span className="text-[10px] text-sky-600 font-normal">બાયર:</span>
+                            <span className="font-mono font-black">₹{Number(p.buyer_commission_rate || 0)}</span>
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-bold text-slate-600">
+                          કુલ કમિશન: <span className="font-mono font-black text-slate-900">₹{(Number(p.seller_commission_rate || 0) + Number(p.buyer_commission_rate || 0))}</span>
+                          <span className="text-[10px] text-slate-400 ml-1">/{p.commission_unit || 'BAG'}</span>
                         </div>
                       </div>
                     </td>

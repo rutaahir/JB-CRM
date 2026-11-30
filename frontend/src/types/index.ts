@@ -79,6 +79,9 @@ export interface Product {
   packing_unit?: string;
   packaging_type?: string;
   available_units?: string[];
+  seller_commission_rate?: number | string;
+  buyer_commission_rate?: number | string;
+  commission_unit?: string;
   brand?: string;
   description?: string;
   image?: string | null;

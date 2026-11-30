@@ -726,10 +726,15 @@ export const DealsPage: React.FC = () => {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 font-bold text-[11px]">
                             📦 {selProd.packaging_type || `${selProd.packing_size || 50} ${selProd.packing_unit || 'KG'} Bag`}
                           </span>
+                          {(Number(selProd.seller_commission_rate || 0) > 0 || Number(selProd.buyer_commission_rate || 0) > 0) && (
+                            <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-900 font-bold text-[11px] flex items-center gap-1">
+                              💰 કમિશન: સેલર ₹{Number(selProd.seller_commission_rate || 0)} + બાયર ₹{Number(selProd.buyer_commission_rate || 0)} = કુલ ₹{(Number(selProd.seller_commission_rate || 0) + Number(selProd.buyer_commission_rate || 0))} /{selProd.commission_unit || 'BAG'}
+                            </span>
+                          )}
                         </div>
                       </div>
 

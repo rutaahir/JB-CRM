@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Product } from '@/types';
 import { toast } from 'sonner';
-import { Sparkles, Check, Package, DollarSign, Layers } from 'lucide-react';
+import { Sparkles, Check, Package, DollarSign, Layers, Coins, Info, Scale } from 'lucide-react';
 
 interface ProductModalProps {
   isOpen: boolean;
@@ -52,6 +52,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [packingUnit, setPackingUnit] = useState<string>('KG');
   const [packagingType, setPackagingType] = useState<string>('50 KG Bag');
   const [availableUnits, setAvailableUnits] = useState<string[]>(['BAG', 'MAN', 'TON', 'QUINTAL']);
+  const [sellerCommissionRate, setSellerCommissionRate] = useState<string>('10');
+  const [buyerCommissionRate, setBuyerCommissionRate] = useState<string>('3');
+  const [commissionUnit, setCommissionUnit] = useState<string>('BAG');
   const [isActive, setIsActive] = useState(true);
 
   useEffect(() => {
@@ -68,6 +71,17 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           ? initialData.available_units
           : ['BAG', 'MAN', 'TON', 'QUINTAL']
       );
+      setSellerCommissionRate(
+        initialData.seller_commission_rate !== undefined && initialData.seller_commission_rate !== null
+          ? String(initialData.seller_commission_rate)
+          : '10'
+      );
+      setBuyerCommissionRate(
+        initialData.buyer_commission_rate !== undefined && initialData.buyer_commission_rate !== null
+          ? String(initialData.buyer_commission_rate)
+          : '3'
+      );
+      setCommissionUnit(initialData.commission_unit || 'BAG');
       setIsActive(initialData.is_active ?? true);
     } else {
       setName('');
@@ -78,6 +92,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setPackingUnit('KG');
       setPackagingType('50 KG Bag');
       setAvailableUnits(['BAG', 'MAN', 'TON', 'QUINTAL']);
+      setSellerCommissionRate('10');
+      setBuyerCommissionRate('3');
+      setCommissionUnit('BAG');
       setIsActive(true);
     }
   }, [initialData, isOpen]);
@@ -128,6 +145,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       packing_unit: packingUnit,
       packaging_type: packagingType || `${packingSize} ${packingUnit} Bag`,
       available_units: availableUnits,
+      seller_commission_rate: sellerCommissionRate ? parseFloat(sellerCommissionRate) : 0,
+      buyer_commission_rate: buyerCommissionRate ? parseFloat(buyerCommissionRate) : 0,
+      commission_unit: commissionUnit || 'BAG',
       is_active: isActive,
     });
   };
@@ -251,6 +271,114 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 <option value="QUINTAL">Per QUINTAL (ક્વિન્ટલ)</option>
                 <option value="KG">Per KG (કિલો)</option>
               </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Commission / Brokerage (Seller & Buyer) Section */}
+        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wider">
+              <Coins size={14} className="text-[#0B3B24]" />
+              <span>દલાલી / કમિશન વિગત (Commission & Brokerage Rates):</span>
+            </div>
+            <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-200">
+              મિડલમેન કમિશન (Middleman)
+            </span>
+          </div>
+
+          <p className="text-[11px] text-slate-500">
+            આપણે દલાલ (મિડલમેન) હોવાથી સેલર (મિલ) અને બાયર (વેપારી) બંને પક્ષનું કમિશન રેટ નક્કી કરી શકાય છે.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Commission Rate (Seller) */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Commission Rate (Seller):
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-[11px] font-mono">
+                  123
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={sellerCommissionRate}
+                  onChange={(e) => setSellerCommissionRate(e.target.value)}
+                  placeholder="દા.ત. 10"
+                  className="w-full pl-10 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+                />
+              </div>
+            </div>
+
+            {/* Commission Rate (Buyer) */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Commission Rate (Buyer):
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-[11px] font-mono">
+                  123
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={buyerCommissionRate}
+                  onChange={(e) => setBuyerCommissionRate(e.target.value)}
+                  placeholder="દા.ત. 3"
+                  className="w-full pl-10 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+                />
+              </div>
+            </div>
+
+            {/* Commission Unit */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Unit (કમિશન યુનિટ):
+              </label>
+              <div className="relative">
+                <select
+                  value={commissionUnit}
+                  onChange={(e) => setCommissionUnit(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+                >
+                  <option value="BAG">BAG (બોરી)</option>
+                  <option value="MAN">MAN (મણ / 20kg)</option>
+                  <option value="TON">TON (ટન)</option>
+                  <option value="QUINTAL">QUINTAL (ક્વિન્ટલ)</option>
+                  <option value="KG">KG (કિલો)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Info Box matching the user screenshot */}
+          <div className="p-3 bg-blue-50/80 border border-blue-200/90 rounded-xl flex items-start gap-3 shadow-2xs">
+            <Info size={18} className="text-blue-600 shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs">
+              <p className="font-bold text-blue-900 flex items-center gap-1.5">
+                <span>Seller Comm:</span>
+                <span className="font-mono text-emerald-800 font-extrabold text-sm">
+                  {sellerCommissionRate || '0'}
+                </span>
+                <span>per {commissionUnit}</span>
+              </p>
+              <p className="font-bold text-blue-900 flex items-center gap-1.5">
+                <span>Buyer Comm:</span>
+                <span className="font-mono text-sky-800 font-extrabold text-sm">
+                  {buyerCommissionRate || '0'}
+                </span>
+                <span>per {commissionUnit}</span>
+              </p>
+              <div className="pt-1.5 border-t border-blue-200/80 mt-1 flex items-center gap-2">
+                <span className="text-[11px] text-slate-600 font-semibold">
+                  કુલ કમિશન આવક (Total Brokerage Earned):
+                </span>
+                <span className="font-mono font-black text-emerald-900 text-xs bg-emerald-100/90 px-2 py-0.5 rounded-md border border-emerald-300">
+                  ₹{(Number(sellerCommissionRate || 0) + Number(buyerCommissionRate || 0)).toFixed(2)} per {commissionUnit}
+                </span>
+              </div>
             </div>
           </div>
         </div>

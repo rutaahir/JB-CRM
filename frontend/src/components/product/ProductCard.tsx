@@ -92,9 +92,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <span className="text-slate-500 text-[11px]">F.O.R.:</span>
             <span className="font-mono text-sky-800">₹{Number(product.for_rate || 0).toLocaleString('en-IN')}/{product.price_unit || 'BAG'}</span>
           </div>
-          <div className="pt-1">
+          <div className="pt-1 flex items-center justify-between gap-1 flex-wrap">
             <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
               📦 {product.packaging_type || `${product.packing_size || 50} ${product.packing_unit || 'KG'} Bag`}
+            </span>
+            <span className="inline-block px-2 py-0.5 rounded bg-blue-50 text-blue-900 border border-blue-200 font-bold text-[10px]">
+              💰 સેલર: ₹{Number(product.seller_commission_rate || 0)} | બાયર: ₹{Number(product.buyer_commission_rate || 0)}
             </span>
           </div>
         </div>

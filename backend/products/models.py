@@ -40,6 +40,11 @@ class Product(models.Model):
     # Available Trading Units (e.g. Bag, Man, Tone, Quintal, Kg)
     available_units = models.JSONField(default=list, blank=True, verbose_name="Available Quantity Units")
 
+    # Middleman Brokerage / Commission Rates (Seller & Buyer)
+    seller_commission_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name="Seller Commission Rate (₹)")
+    buyer_commission_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name="Buyer Commission Rate (₹)")
+    commission_unit = models.CharField(max_length=20, default='BAG', choices=PACKING_UNIT_CHOICES, verbose_name="Commission Unit (BAG, MAN, etc.)")
+
     is_active = models.BooleanField(default=True, verbose_name="Status Active")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
