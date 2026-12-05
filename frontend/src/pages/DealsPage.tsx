@@ -23,6 +23,9 @@ import {
   Copy,
   RefreshCw,
   SlidersHorizontal,
+  Upload,
+  FileSpreadsheet,
+  Check,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { dealsApi } from '@/api/deals';
@@ -178,7 +181,7 @@ export const DealsPage: React.FC = () => {
   // Success summary modal after saving a deal
   const [savedDealSummary, setSavedDealSummary] = useState<any | null>(null);
 
-  // Form state for Sauda Entry (Single Delivery / Payment field)
+  // Form state for Sauda Entry (Single Delivery / Payment field + Vatav %)
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
     buyer_contact_id: '',
@@ -188,13 +191,19 @@ export const DealsPage: React.FC = () => {
     rate_unit: 'BAG' as 'BAG' | 'મણ',
     quantity: '',
     quantity_unit: 'BAG' as 'BAG' | 'મણ',
+    vatav_percent: '0',
     delivery_payment_status: 'Pending',
   });
 
   const [saving, setSaving] = useState(false);
 
+  // Import Excel state (Sauda Register)
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+
   // Target tracking state (Module 6)
-  const [targetMonth, setTargetMonth] = useState('2026-10');
+  const [targetMonth, setTargetMonth] = useState(new Date().toISOString().slice(0, 7));
   const [isSetTargetModalOpen, setIsSetTargetModalOpen] = useState(false);
   const [targetFormData, setTargetFormData] = useState<{
     id: number | null;
@@ -202,13 +211,18 @@ export const DealsPage: React.FC = () => {
     product: string;
     month_str: string;
     target_quantity: string;
+    target_unit: string;
   }>({
     id: null,
     buyer_contact: '',
     product: '',
-    month_str: '2026-10',
+    month_str: new Date().toISOString().slice(0, 7),
     target_quantity: '',
+    target_unit: 'BAG',
   });
+  const [multiTargets, setMultiTargets] = useState<
+    Record<number, { selected: boolean; qty: string; unit: string }>
+  >({});
 
   const { data: targetsData, refetch: refetchTargets } = useQuery({
     queryKey: ['party-targets', targetMonth],
@@ -229,34 +243,47 @@ export const DealsPage: React.FC = () => {
       toast.error('Please select a Buyer Party');
       return;
     }
-    if (!targetFormData.product) {
-      toast.error('Please select a Product');
-      return;
-    }
-    const tQty = parseFloat(targetFormData.target_quantity);
-    if (isNaN(tQty) || tQty < 0) {
-      toast.error('Please enter a valid target quantity');
-      return;
-    }
 
     try {
       if (targetFormData.id) {
-        await dealsApi.updatePartyTarget(targetFormData.id, { target_quantity: tQty });
+        const tQty = parseFloat(targetFormData.target_quantity);
+        if (isNaN(tQty) || tQty < 0) {
+          toast.error('Please enter a valid target quantity');
+          return;
+        }
+        await dealsApi.updatePartyTarget(targetFormData.id, {
+          target_quantity: tQty,
+          target_unit: targetFormData.target_unit || 'BAG',
+          month_str: targetFormData.month_str,
+        });
         toast.success('Monthly Target updated successfully!');
       } else {
-        await dealsApi.savePartyTarget({
+        const selectedItems = Object.entries(multiTargets)
+          .filter(([, cfg]) => cfg.selected && parseFloat(cfg.qty) > 0)
+          .map(([prodId, cfg]) => ({
+            product: Number(prodId),
+            target_quantity: parseFloat(cfg.qty),
+            target_unit: cfg.unit || 'BAG',
+          }));
+
+        if (selectedItems.length === 0) {
+          toast.error('કૃપા કરી ઓછામાં ઓછી એક પ્રોડક્ટ પસંદ કરી ટાર્ગેટ સંખ્યા દાખલ કરો.');
+          return;
+        }
+
+        const res = await dealsApi.bulkSavePartyTargets({
           buyer_contact: Number(targetFormData.buyer_contact),
-          product: Number(targetFormData.product),
           month_str: targetFormData.month_str,
-          target_quantity: tQty,
-          target_unit: 'BAG',
+          targets: selectedItems,
         });
-        toast.success('Monthly Target set successfully!');
+        toast.success(res.message || `${selectedItems.length} પ્રોડક્ટ ટાર્ગેટ સેવ થયા!`);
       }
+      setTargetMonth(targetFormData.month_str);
       setIsSetTargetModalOpen(false);
+      setMultiTargets({});
       refetchTargets();
     } catch (err: any) {
-      toast.error(err.response?.data?.detail || 'Failed to save target');
+      toast.error(err.response?.data?.detail || err.response?.data?.error || 'Failed to save target');
     }
   };
 
@@ -384,6 +411,7 @@ export const DealsPage: React.FC = () => {
         rate_unit: formData.rate_unit,
         quantity: qtyNum,
         quantity_unit: formData.quantity_unit,
+        vatav_percent: parseFloat(formData.vatav_percent || '0') || 0,
         delivery_payment_status: formData.delivery_payment_status,
         delivery_status: formData.delivery_payment_status,
         payment_status: formData.delivery_payment_status,
@@ -423,6 +451,7 @@ export const DealsPage: React.FC = () => {
         rate_unit: 'BAG',
         quantity: '',
         quantity_unit: 'BAG',
+        vatav_percent: '0',
         delivery_payment_status: 'Pending',
       });
     } catch (err: any) {
@@ -662,11 +691,20 @@ export const DealsPage: React.FC = () => {
                         } else {
                           const pId = e.target.value;
                           const found = products.find((p) => p.id.toString() === pId);
+                          const defaultRate =
+                            found?.rate_type === 'FOR' && Number(found?.for_rate || 0) > 0
+                              ? String(found.for_rate)
+                              : found?.xfactory_rate && Number(found.xfactory_rate) > 0
+                              ? String(found.xfactory_rate)
+                              : found?.for_rate && Number(found.for_rate) > 0
+                              ? String(found.for_rate)
+                              : '';
                           setFormData((prev) => ({
                             ...prev,
                             product_id: pId,
-                            rate: prev.rate || (found?.xfactory_rate ? String(found.xfactory_rate) : ''),
+                            rate: prev.rate || defaultRate,
                             rate_unit: (found?.price_unit as any) || prev.rate_unit || 'BAG',
+                            vatav_percent: found?.vatav_percent !== undefined ? String(found.vatav_percent) : prev.vatav_percent,
                           }));
                         }
                       }}
@@ -822,7 +860,7 @@ export const DealsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Row 6: Delivery / Payment Status (Single field per spec) */}
+              {/* Row 6: Delivery / Payment Status & Vatav (%) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex items-center gap-3">
                   <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
@@ -836,6 +874,25 @@ export const DealsPage: React.FC = () => {
                     <option value="Pending">Pending (Default)</option>
                     <option value="Done">Done</option>
                   </select>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
+                    વટાવ (Vatav %):
+                  </label>
+                  <div className="w-full relative">
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="100"
+                      value={formData.vatav_percent}
+                      onChange={(e) => setFormData({ ...formData, vatav_percent: e.target.value })}
+                      placeholder="e.g. 1"
+                      className="w-full px-3 pr-7 py-1.5 text-xs font-bold border border-slate-300 bg-white text-amber-800 rounded focus:ring-1 focus:ring-[#1b4332] focus:outline-none"
+                    />
+                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">%</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -858,6 +915,7 @@ export const DealsPage: React.FC = () => {
                       rate_unit: 'BAG',
                       quantity: '',
                       quantity_unit: 'BAG',
+                      vatav_percent: '0',
                       delivery_payment_status: 'Pending',
                     })
                   }
@@ -894,7 +952,19 @@ export const DealsPage: React.FC = () => {
                 <SlidersHorizontal size={16} className="text-[#1b4332]" />
                 Filter Sauda Register:
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportFile(null);
+                    setIsImportModalOpen(true);
+                  }}
+                  className="px-3.5 py-1.5 bg-[#1b4332] hover:bg-[#143427] text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  title="Import Sauda Deals from Excel (.xlsx) or CSV (.csv)"
+                >
+                  <Upload size={14} />
+                  Import Excel / CSV
+                </button>
                 <button
                   onClick={handleExportExcel}
                   className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
@@ -1178,7 +1248,9 @@ export const DealsPage: React.FC = () => {
                     product: '',
                     month_str: targetMonth,
                     target_quantity: '',
+                    target_unit: 'BAG',
                   });
+                  setMultiTargets({});
                   setIsSetTargetModalOpen(true);
                 }}
                 className="px-3.5 py-1.5 bg-[#1b4332] hover:bg-[#2d6a4f] text-white text-xs font-bold rounded-lg shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
@@ -1315,6 +1387,7 @@ export const DealsPage: React.FC = () => {
                                   product: String(t.product),
                                   month_str: t.month_str,
                                   target_quantity: String(t.target_quantity),
+                                  target_unit: t.target_unit || 'BAG',
                                 });
                                 setIsSetTargetModalOpen(true);
                               }}
@@ -1393,94 +1466,200 @@ export const DealsPage: React.FC = () => {
         </div>
       )}
 
-      {/* SET TARGET MODAL */}
+      {/* SET TARGET MODAL (Supports 1 Company + Multiple Products) */}
       {isSetTargetModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col">
+          <div className="bg-white rounded-2xl max-w-xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="bg-[#1b4332] text-white px-5 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal size={17} className="text-amber-300" />
                 <h3 className="font-bold text-sm">
-                  {targetFormData.id ? 'Edit Monthly Target' : 'Set Monthly Target (નવો ટાર્ગેટ)'}
+                  {targetFormData.id
+                    ? 'Edit Monthly Target (ટાર્ગેટ સુધારો)'
+                    : 'Set Monthly Target — Multi-Product (નવો ટાર્ગેટ)'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsSetTargetModalOpen(false)}
-                className="text-white/80 hover:text-white"
+                className="text-white/80 hover:text-white cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSaveTarget} className="p-5 space-y-3.5">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Buyer Party (વેપારીનું નામ)*
-                </label>
-                <select
-                  disabled={Boolean(targetFormData.id)}
-                  value={targetFormData.buyer_contact}
-                  onChange={(e) => setTargetFormData({ ...targetFormData, buyer_contact: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1b4332] disabled:bg-slate-100"
-                  required
-                >
-                  <option value="">Select Buyer Contact...</option>
-                  {buyerContacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} - {c.name} {c.city ? `(${c.city})` : ''}
-                    </option>
-                  ))}
-                </select>
+            <form onSubmit={handleSaveTarget} className="p-5 space-y-3.5 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Buyer Party (વેપારીનું નામ)*
+                  </label>
+                  <select
+                    disabled={Boolean(targetFormData.id)}
+                    value={targetFormData.buyer_contact}
+                    onChange={(e) => setTargetFormData({ ...targetFormData, buyer_contact: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1b4332] disabled:bg-slate-100"
+                    required
+                  >
+                    <option value="">Select Buyer Contact...</option>
+                    {buyerContacts.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} - {c.name} {c.city ? `(${c.city})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Target Month (મહિનો)*
+                  </label>
+                  <input
+                    type="month"
+                    value={targetFormData.month_str}
+                    onChange={(e) => setTargetFormData({ ...targetFormData, month_str: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1b4332]"
+                    required
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Product (પ્રોડક્ટ)*
-                </label>
-                <select
-                  disabled={Boolean(targetFormData.id)}
-                  value={targetFormData.product}
-                  onChange={(e) => setTargetFormData({ ...targetFormData, product: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1b4332] disabled:bg-slate-100"
-                  required
-                >
-                  <option value="">Select Product...</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {targetFormData.id ? (
+                /* EDIT EXISTING SINGLE TARGET */
+                <div className="space-y-3 pt-1">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Product (પ્રોડક્ટ)
+                    </label>
+                    <select
+                      disabled
+                      value={targetFormData.product}
+                      className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-slate-100 text-slate-700"
+                    >
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Target Month (મહિનો)*
-                </label>
-                <input
-                  type="month"
-                  value={targetFormData.month_str}
-                  onChange={(e) => setTargetFormData({ ...targetFormData, month_str: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1b4332]"
-                  required
-                />
-              </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Target Quantity (ટાર્ગેટ સંખ્યા)*
+                      </label>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        value={targetFormData.target_quantity}
+                        onChange={(e) => setTargetFormData({ ...targetFormData, target_quantity: e.target.value })}
+                        placeholder="e.g. 500"
+                        className="w-full px-3 py-1.5 text-xs font-bold font-mono border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1b4332]"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Unit (યુનિટ)
+                      </label>
+                      <select
+                        value={targetFormData.target_unit}
+                        onChange={(e) => setTargetFormData({ ...targetFormData, target_unit: e.target.value })}
+                        className="w-full px-3 py-1.5 text-xs font-bold border border-slate-300 rounded-lg bg-white text-slate-900"
+                      >
+                        <option value="BAG">BAG (બોરી)</option>
+                        <option value="MAN">MAN (મણ)</option>
+                        <option value="TON">TON (ટન)</option>
+                        <option value="QUINTAL">QUINTAL (ક્વિન્ટલ)</option>
+                        <option value="KG">KG (કિલો)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                /* MULTI-PRODUCT TARGET SELECTION FOR ONE COMPANY */
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Select Multiple Products & Set Target Qty (એકથી વધુ પ્રોડક્ટ પસંદ કરો)*
+                    </label>
+                    <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      {Object.values(multiTargets).filter((v) => v.selected).length} Selected
+                    </span>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/40">
+                    {activeProducts.map((p) => {
+                      const cfg = multiTargets[p.id] || { selected: false, qty: '', unit: 'BAG' };
+                      return (
+                        <div
+                          key={p.id}
+                          className={`p-2.5 flex items-center justify-between gap-2 transition-colors ${
+                            cfg.selected ? 'bg-emerald-50/80' : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={cfg.selected}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setMultiTargets((prev) => ({
+                                  ...prev,
+                                  [p.id]: {
+                                    selected: checked,
+                                    qty: prev[p.id]?.qty || '100',
+                                    unit: prev[p.id]?.unit || (p.price_unit || 'BAG'),
+                                  },
+                                }));
+                              }}
+                              className="w-4 h-4 accent-[#1b4332] rounded cursor-pointer shrink-0"
+                            />
+                            <span className="text-xs font-bold text-slate-800 truncate">{p.name}</span>
+                          </label>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Target Quantity in BAG (ટાર્ગેટ સંખ્યા)*
-                </label>
-                <input
-                  type="number"
-                  step="1"
-                  value={targetFormData.target_quantity}
-                  onChange={(e) => setTargetFormData({ ...targetFormData, target_quantity: e.target.value })}
-                  placeholder="e.g. 500"
-                  className="w-full px-3 py-1.5 text-xs font-bold font-mono border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1b4332]"
-                  required
-                />
-              </div>
+                          {cfg.selected && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={cfg.qty}
+                                onChange={(e) =>
+                                  setMultiTargets((prev) => ({
+                                    ...prev,
+                                    [p.id]: { ...cfg, qty: e.target.value },
+                                  }))
+                                }
+                                placeholder="Qty"
+                                className="w-20 px-2 py-1 text-xs font-bold font-mono border border-emerald-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1b4332]"
+                                required
+                              />
+                              <select
+                                value={cfg.unit}
+                                onChange={(e) =>
+                                  setMultiTargets((prev) => ({
+                                    ...prev,
+                                    [p.id]: { ...cfg, unit: e.target.value },
+                                  }))
+                                }
+                                className="px-2 py-1 text-xs font-bold border border-emerald-300 rounded-lg bg-white text-slate-800"
+                              >
+                                <option value="BAG">BAG</option>
+                                <option value="MAN">MAN</option>
+                                <option value="TON">TON</option>
+                                <option value="QUINTAL">QUINTAL</option>
+                                <option value="KG">KG</option>
+                              </select>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
                 <button
@@ -1494,10 +1673,94 @@ export const DealsPage: React.FC = () => {
                   type="submit"
                   className="px-5 py-2 bg-[#1b4332] hover:bg-[#2d6a4f] text-white rounded-lg text-xs font-bold shadow-xs cursor-pointer active:scale-95"
                 >
-                  Save Target (ટાર્ગેટ સેવ કરો)
+                  {targetFormData.id ? 'Update Target (સુધારો સેવ કરો)' : 'Save All Targets (ટાર્ગેટ સેવ કરો)'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* IMPORT EXCEL / CSV MODAL (Sauda Register) */}
+      {isImportModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="bg-[#1b4332] text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet size={18} className="text-emerald-300" />
+                <h3 className="font-bold text-sm">Import Sauda Data (Excel / CSV)</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsImportModalOpen(false)}
+                className="text-white/80 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 space-y-2">
+                <p className="font-bold">Excel (.xlsx) અથવા CSV (.csv) ફાઈલ અપલોડ કરો:</p>
+                <p className="text-[11px] text-emerald-800">
+                  કોલમ: Date, Mill / Company Name, Buyer Party Name, Buyer City, Product Name, Quantity, Quantity Unit, Rate, Rate Unit, Vatav %, Status
+                </p>
+                <button
+                  type="button"
+                  onClick={() => dealsApi.downloadImportTemplate()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-emerald-100 border border-emerald-300 rounded-lg text-xs font-bold text-emerald-900 cursor-pointer"
+                >
+                  <Download size={13} />
+                  <span>સેમ્પલ ટેમ્પલેટ ડાઉનલોડ કરો (Download Sample CSV)</span>
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Select Excel (.xlsx) or CSV (.csv) File <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="file"
+                  accept=".xlsx,.csv"
+                  onChange={(e) => setImportFile(e.target.files?.[0] || null)}
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#1b4332] file:text-white hover:file:bg-[#143427] cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setIsImportModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-xl hover:bg-slate-200 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!importFile || isImporting}
+                  onClick={async () => {
+                    if (!importFile) return;
+                    try {
+                      setIsImporting(true);
+                      const res = await dealsApi.importExcel(importFile);
+                      toast.success(res.message || `${res.imported_count} Sauda deals imported!`);
+                      setIsImportModalOpen(false);
+                      setImportFile(null);
+                      queryClient.invalidateQueries({ queryKey: ['deals-register'] });
+                      queryClient.invalidateQueries({ queryKey: ['deals-stats'] });
+                    } catch (err: any) {
+                      toast.error(err.response?.data?.error || 'Failed to import Excel/CSV file.');
+                    } finally {
+                      setIsImporting(false);
+                    }
+                  }}
+                  className="px-5 py-2 text-xs font-bold text-white bg-[#1b4332] hover:bg-[#143427] rounded-xl shadow-sm disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Upload size={14} />
+                  <span>{isImporting ? 'Importing...' : 'Import Deals Now'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -1622,21 +1885,82 @@ export const DealsPage: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className="p-4 bg-slate-100 border-t border-slate-200 flex items-center justify-between">
-              <button
-                data-testid="modal-view-register-btn"
-                onClick={() => {
-                  setSavedDealSummary(null);
-                  setActiveTab('REGISTER');
-                  setSearchParams({ mode: 'register' });
-                }}
-                className="px-4 py-2 text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 rounded-lg border border-emerald-300"
-              >
-                View in Sauda Register (F7)
-              </button>
+            <div className="p-4 bg-slate-100 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  data-testid="modal-view-register-btn"
+                  onClick={() => {
+                    setSavedDealSummary(null);
+                    setActiveTab('REGISTER');
+                    setSearchParams({ mode: 'register' });
+                  }}
+                  className="px-3.5 py-2 text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 rounded-lg border border-emerald-300 cursor-pointer"
+                >
+                  View in Sauda Register (F7)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = savedDealSummary.deal;
+                    const buyerName = savedDealSummary.buyer?.name || d.buyer_name || '';
+                    const buyerCity = savedDealSummary.buyer?.city || d.buyer_city || '';
+                    const buyerGst = savedDealSummary.buyer?.gst_no || d.buyer_gst || 'N/A';
+                    const millName = savedDealSummary.mill?.name || d.seller_name || '';
+                    const prodName = savedDealSummary.product?.name || d.product_name || '';
+                    const vatav = d.vatav_percent ?? 0;
+                    const gross = d.gross_amount ? Number(d.gross_amount).toLocaleString('en-IN') : `${Number(d.rate) * Number(d.quantity)}`;
+                    const win = window.open('', '_blank', 'width=800,height=650');
+                    if (!win) return;
+                    win.document.write(`
+                      <html><head><title>Sauda Confirmation - ${d.deal_number}</title>
+                      <style>
+                        body { font-family: Arial, sans-serif; padding: 28px; color: #111827; }
+                        .box { max-width: 680px; margin: 0 auto; border: 2px solid #0B3B24; border-radius: 12px; padding: 24px; }
+                        .hdr { text-align: center; border-bottom: 2px solid #0B3B24; padding-bottom: 12px; margin-bottom: 18px; }
+                        .hdr h1 { margin: 0; color: #0B3B24; font-size: 22px; letter-spacing: 1px; }
+                        .hdr p { margin: 4px 0 0; font-size: 12px; color: #4b5563; }
+                        table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+                        td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; }
+                        td.lbl { font-weight: bold; color: #374151; width: 40%; }
+                        .ftr { margin-top: 28px; display: flex; justify-content: space-between; font-size: 12px; color: #4b5563; }
+                        @media print { .no-print { display: none; } }
+                      </style></head><body>
+                      <div class="box">
+                        <div class="hdr">
+                          <h1>JALARAM BROKERS (જલારામ બ્રોકર્સ)</h1>
+                          <p>SAUDA CONFIRMATION SLIP / સોદા પાકી ચિઠ્ઠી</p>
+                        </div>
+                        <table>
+                          <tr><td class="lbl">Sauda Number:</td><td><strong>${d.deal_number}</strong></td></tr>
+                          <tr><td class="lbl">Date:</td><td>${d.date}</td></tr>
+                          <tr><td class="lbl">Mill / Supplier:</td><td><strong>${millName}</strong></td></tr>
+                          <tr><td class="lbl">Buyer Party:</td><td><strong>${buyerName}${buyerCity ? ` (${buyerCity})` : ''}</strong></td></tr>
+                          <tr><td class="lbl">Party GST No:</td><td><strong>${buyerGst}</strong></td></tr>
+                          <tr><td class="lbl">Product / Commodity:</td><td><strong>${prodName}</strong></td></tr>
+                          <tr><td class="lbl">Quantity:</td><td><strong>${d.quantity} ${d.quantity_unit}</strong></td></tr>
+                          <tr><td class="lbl">Rate:</td><td><strong>₹ ${d.rate} / ${d.rate_unit}</strong></td></tr>
+                          <tr><td class="lbl">Vatav (%):</td><td><strong>${vatav}%</strong></td></tr>
+                          <tr><td class="lbl">Gross Amount:</td><td><strong>₹ ${gross}</strong></td></tr>
+                        </table>
+                        <div class="ftr">
+                          <span>Generated by Jalaram Brokers CRM</span>
+                          <span>Authorized Signatory</span>
+                        </div>
+                      </div>
+                      <script>window.onload = function() { window.print(); }</script>
+                      </body></html>
+                    `);
+                    win.document.close();
+                  }}
+                  className="px-3.5 py-2 text-xs font-bold text-sky-900 bg-sky-100 hover:bg-sky-200 rounded-lg border border-sky-300 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer size={14} />
+                  Save as PDF / Print
+                </button>
+              </div>
               <button
                 onClick={() => setSavedDealSummary(null)}
-                className="px-5 py-2 text-xs font-bold text-white bg-[#1b4332] hover:bg-[#143427] rounded-lg shadow-xs"
+                className="px-5 py-2 text-xs font-bold text-white bg-[#1b4332] hover:bg-[#143427] rounded-lg shadow-xs cursor-pointer"
               >
                 Done (Enter Next Sauda)
               </button>

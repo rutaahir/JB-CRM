@@ -16,8 +16,46 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
     queryset = RecoveryRecord.objects.all().select_related('buyer_contact', 'company_contact', 'deal')
     serializer_class = RecoveryRecordSerializer
     permission_classes = [permissions.IsAuthenticated]
-    filterset_fields = ['status', 'seller', 'buyer', 'buyer_contact', 'company_contact']
+    filterset_fields = ['status', 'seller', 'buyer', 'buyer_contact', 'company_contact', 'seller_name']
     search_fields = ['bill_number', 'buyer_name', 'seller_name', 'buyer_city', 'buyer_phone', 'buyer_contact__name', 'company_contact__name']
+
+    @action(detail=False, methods=['get'], url_path='mill-filters')
+    def mill_filters(self, request):
+        """Returns distinct supplier mills / companies present in RecoveryRecord for company-wise filtering."""
+        qs = self.get_queryset()
+        mills_map = {}
+        for rec in qs:
+            name = (rec.company_contact.name if rec.company_contact else rec.seller_name) or 'Mill Partner'
+            key = name.strip().lower()
+            if key not in mills_map:
+                mills_map[key] = {
+                    'seller_name': name.strip(),
+                    'company_contact_id': rec.company_contact_id,
+                    'bills_count': 0,
+                    'pending_bills_count': 0,
+                    'total_billed': Decimal('0.00'),
+                    'total_balance': Decimal('0.00'),
+                }
+            m = mills_map[key]
+            m['bills_count'] += 1
+            m['total_billed'] += rec.billed_amount
+            m['total_balance'] += rec.balance_amount
+            if rec.balance_amount > Decimal('0.00'):
+                m['pending_bills_count'] += 1
+
+        result = [
+            {
+                'seller_name': v['seller_name'],
+                'company_contact_id': v['company_contact_id'],
+                'bills_count': v['bills_count'],
+                'pending_bills_count': v['pending_bills_count'],
+                'total_billed': float(v['total_billed']),
+                'total_balance': float(v['total_balance']),
+            }
+            for v in mills_map.values()
+        ]
+        result.sort(key=lambda x: (-x['total_balance'], x['seller_name']))
+        return Response(result)
 
     @action(detail=False, methods=['get'])
     def party_summary(self, request):
@@ -25,9 +63,15 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
         Returns company-wise cumulative balance summary:
         Total Billed, Total Paid, Net Remaining Outstanding, Pending Bills Count,
         Oldest Overdue Days, Contact info, Next Follow-up Date, Follow-up notes,
-        and list of unpaid bills.
+        and list of unpaid bills. Supports optional ?seller_name= or ?company_contact= filtering.
         """
         qs = self.get_queryset()
+        company_contact_id = request.query_params.get('company_contact') or request.query_params.get('company_contact_id')
+        seller_name_filter = request.query_params.get('seller_name')
+        if company_contact_id:
+            qs = qs.filter(company_contact_id=company_contact_id)
+        elif seller_name_filter and seller_name_filter != 'ALL':
+            qs = qs.filter(Q(seller_name__iexact=seller_name_filter) | Q(company_contact__name__iexact=seller_name_filter))
         today = timezone.now().date()
         
         parties = {}

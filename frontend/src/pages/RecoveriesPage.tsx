@@ -28,6 +28,9 @@ import {
   ArrowRight,
   ShieldCheck,
   Bell,
+  Printer,
+  Mail,
+  MessageSquare,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { recoveriesApi, PartyBalanceSummary } from '@/api/recoveries';
@@ -48,6 +51,7 @@ export const RecoveriesPage: React.FC = () => {
   const [agingFilter, setAgingFilter] = useState<string>('ALL'); // ALL, BUCKET_0_15, BUCKET_16_30, BUCKET_31_45, BUCKET_45_PLUS
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [partyBalanceFilter, setPartyBalanceFilter] = useState<'ALL' | 'PENDING' | 'FOLLOW_UP_DUE' | 'PAID'>('ALL');
+  const [selectedMillFilter, setSelectedMillFilter] = useState<string>('ALL');
 
   // Expanded Party for viewing bills
   const [expandedPartyKey, setExpandedPartyKey] = useState<string | null>(null);
@@ -86,14 +90,23 @@ export const RecoveriesPage: React.FC = () => {
   const [extractedResult, setExtractedResult] = useState<any | null>(null);
   const [isApproving, setIsApproving] = useState(false);
 
+  // 0. Fetch Distinct Mill Filters (Company-wise filter pills)
+  const { data: millFilters = [] } = useQuery({
+    queryKey: ['recoveries-mill-filters'],
+    queryFn: () => recoveriesApi.getMillFilters(),
+  });
+
   // 1. Fetch Party-Wise Balance Summaries (Company Aggregate)
   const {
     data: partySummaries = [],
     isLoading: isLoadingParties,
     refetch: refetchParties,
   } = useQuery({
-    queryKey: ['recoveries-party-summary'],
-    queryFn: () => recoveriesApi.getPartySummary(),
+    queryKey: ['recoveries-party-summary', selectedMillFilter],
+    queryFn: () =>
+      recoveriesApi.getPartySummary(
+        selectedMillFilter !== 'ALL' ? { seller_name: selectedMillFilter } : undefined
+      ),
   });
 
   // 2. Fetch All Invoices / Bills Register
@@ -102,10 +115,11 @@ export const RecoveriesPage: React.FC = () => {
     isLoading: isLoadingBills,
     refetch: refetchBills,
   } = useQuery({
-    queryKey: ['recoveries-bills', statusFilter, searchTerm],
+    queryKey: ['recoveries-bills', statusFilter, searchTerm, selectedMillFilter],
     queryFn: () =>
       recoveriesApi.getRecoveries({
         status: statusFilter !== 'ALL' ? statusFilter : undefined,
+        seller_name: selectedMillFilter !== 'ALL' ? selectedMillFilter : undefined,
         search: searchTerm || undefined,
         page_size: 500,
       }),
@@ -379,9 +393,14 @@ export const RecoveriesPage: React.FC = () => {
         seller_id: uploadSellerId || extractedResult.seller_id,
       });
       toast.success(res.message || 'રેકોર્ડ્સ સફળતાપૂર્વક આયાત થઈ ગયા!');
+      const importedMillName = extractedResult.seller_name;
       setExtractedResult(null);
       setUploadFile(null);
+      if (importedMillName) {
+        setSelectedMillFilter(importedMillName);
+      }
       setActiveTab('party_summary');
+      queryClient.invalidateQueries({ queryKey: ['recoveries-mill-filters'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-stats'] });
@@ -666,6 +685,63 @@ export const RecoveriesPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* Company-Wise / Mill Partner Filter Bar */}
+          {millFilters.length > 0 && (
+            <div className="bg-slate-50/90 border border-slate-200 rounded-2xl p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                  <Building2 size={13} className="text-[#0B3B24]" />
+                  <span>સપ્લાયર મિલ / કંપની મુજબ ડેટા જુઓ (Filter by Uploaded Mill / Company):</span>
+                </span>
+                {selectedMillFilter !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMillFilter('ALL')}
+                    className="text-[11px] font-bold text-rose-700 hover:underline cursor-pointer"
+                  >
+                    બધું જુઓ (Show All)
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setSelectedMillFilter('ALL')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    selectedMillFilter === 'ALL'
+                      ? 'bg-[#0B3B24] text-white shadow-2xs'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  તમામ કંપનીઓ (All)
+                </button>
+                {millFilters.map((m) => (
+                  <button
+                    key={m.seller_name}
+                    type="button"
+                    onClick={() => setSelectedMillFilter(m.seller_name)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                      selectedMillFilter.toLowerCase() === m.seller_name.toLowerCase()
+                        ? 'bg-[#0B3B24] text-white shadow-2xs'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>{m.seller_name}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                        selectedMillFilter.toLowerCase() === m.seller_name.toLowerCase()
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {m.bills_count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Sub-Filters: All / Pending / Follow-up Due Today / Fully Paid */}
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1010,6 +1086,19 @@ export const RecoveriesPage: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={selectedMillFilter}
+                onChange={(e) => setSelectedMillFilter(e.target.value)}
+                className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+              >
+                <option value="ALL">તમામ મિલ / કંપની (All Mills)</option>
+                {millFilters.map((m) => (
+                  <option key={m.seller_name} value={m.seller_name}>
+                    {m.seller_name} ({m.bills_count} Bills)
+                  </option>
+                ))}
+              </select>
+
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -1511,15 +1600,36 @@ export const RecoveriesPage: React.FC = () => {
             </div>
 
             <div className="space-y-2 pt-2">
-              <p className="text-[11px] font-bold text-slate-600 uppercase">ઉપલબ્ધ ફોન નંબર:</p>
+              <p className="text-[11px] font-bold text-slate-600 uppercase">ઉપલબ્ધ ફોન નંબર અને મેસેજ ફોલો-અપ:</p>
               {selectedPartyForCall.phone ? (
-                <a
-                  href={`tel:${selectedPartyForCall.phone.replace(/[^\d+]/g, '')}`}
-                  className="w-full px-4 py-2.5 bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 rounded-xl font-bold text-xs flex items-center justify-between transition-colors"
-                >
-                  <span>📞 {selectedPartyForCall.phone}</span>
-                  <span className="text-[10px] bg-sky-200 px-2 py-0.5 rounded-full font-bold">Call Now</span>
-                </a>
+                <div className="space-y-2">
+                  <a
+                    href={`tel:${selectedPartyForCall.phone.replace(/[^\d+]/g, '')}`}
+                    className="w-full px-4 py-2.5 bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 rounded-xl font-bold text-xs flex items-center justify-between transition-colors"
+                  >
+                    <span>📞 {selectedPartyForCall.phone}</span>
+                    <span className="text-[10px] bg-sky-200 px-2 py-0.5 rounded-full font-bold">Call Now</span>
+                  </a>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSendWhatsApp(selectedPartyForCall)}
+                      className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <MessageCircle size={14} />
+                      <span>WhatsApp</span>
+                    </button>
+                    <a
+                      href={`sms:${selectedPartyForCall.phone.replace(/[^\d+]/g, '')}?body=${encodeURIComponent(
+                        `Jalaram Brokers: Namaste ${selectedPartyForCall.company_name}, your pending payment balance is Rs ${selectedPartyForCall.total_balance.toLocaleString('en-IN')}. Please arrange payment at the earliest.`
+                      )}`}
+                      className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5"
+                    >
+                      <MessageSquare size={14} />
+                      <span>SMS / Msg</span>
+                    </a>
+                  </div>
+                </div>
               ) : (
                 <p className="text-xs text-slate-400 italic">કોઈ ફોન નંબર સેવ નથી.</p>
               )}
@@ -1822,11 +1932,86 @@ export const RecoveriesPage: React.FC = () => {
                     const msg = `*જલારામ બ્રોકર્સ (JALARAM BROKERS)*\n*પેમેન્ટ પહોંચ (PAYMENT RECEIPT)*\n---------------------------------\nતારીખ: ${paymentReceiptModal.paymentDate}\nબાયર વેપારી: *${paymentReceiptModal.partyName}*\n\nનમસ્તે 🙏\nઆપના તરફથી નીચે મુજબ પેમેન્ટ સફળતાપૂર્વક જમા થયેલ છે:\n\n✅ *જમા થયેલ રકમ: ₹ ${paymentReceiptModal.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}*\n• પેમેન્ટ મોડ: ${paymentReceiptModal.paymentMode}\n${paymentReceiptModal.referenceNumber ? `• રેફરન્સ / UTR: ${paymentReceiptModal.referenceNumber}\n` : ''}${paymentReceiptModal.billNumber ? `• બિલ નંબર: ${paymentReceiptModal.billNumber}\n` : ''}---------------------------------\n*નવી ચાલુ બાકી રકમ: ₹ ${paymentReceiptModal.newBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}*\n---------------------------------\nઆપના સહકાર બદલ આભાર.\n\nજલારામ બ્રોકર્સ, આણંદ\nસંપર્ક: 9898000000`;
                     window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(msg)}`, '_blank');
                   }}
-                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
+                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
                 >
                   <MessageCircle size={16} />
-                  <span>📲 WhatsApp પર પહોંચ મોકલો (Send WhatsApp Receipt)</span>
+                  <span>📲 WhatsApp પર પહોંચ મોકલો (Send WhatsApp)</span>
                 </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const r = paymentReceiptModal;
+                      const win = window.open('', '_blank', 'width=760,height=600');
+                      if (!win) return;
+                      win.document.write(`
+                        <html><head><title>Payment Receipt - ${r.partyName}</title>
+                        <style>
+                          body { font-family: Arial, sans-serif; padding: 28px; color: #111827; }
+                          .card { max-width: 620px; margin: 0 auto; border: 2px solid #0B3B24; border-radius: 12px; padding: 24px; }
+                          .hdr { text-align: center; border-bottom: 2px solid #0B3B24; padding-bottom: 12px; margin-bottom: 16px; }
+                          .hdr h1 { margin: 0; color: #0B3B24; font-size: 20px; letter-spacing: 1px; }
+                          .hdr p { margin: 4px 0 0; font-size: 12px; color: #4b5563; }
+                          table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+                          td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; }
+                          td.lbl { font-weight: bold; color: #4b5563; width: 42%; }
+                          .amt-box { margin-top: 16px; padding: 14px; background: #ecfdf5; border: 1px solid #6ee7b7; border-radius: 8px; display: flex; justify-content: space-between; }
+                          .ftr { margin-top: 28px; display: flex; justify-content: space-between; font-size: 12px; color: #4b5563; }
+                        </style></head><body>
+                        <div class="card">
+                          <div class="hdr">
+                            <h1>JALARAM BROKERS (જલારામ બ્રોકર્સ)</h1>
+                            <p>PAYMENT RECEIPT / પેમેન્ટ પહોંચ (પાવતી)</p>
+                          </div>
+                          <table>
+                            <tr><td class="lbl">Party / Buyer Name:</td><td><strong>${r.partyName}</strong></td></tr>
+                            ${r.partyPhone ? `<tr><td class="lbl">Mobile No:</td><td>${r.partyPhone}</td></tr>` : ''}
+                            <tr><td class="lbl">Payment Date:</td><td>${r.paymentDate}</td></tr>
+                            <tr><td class="lbl">Payment Mode:</td><td>${r.paymentMode}</td></tr>
+                            ${r.referenceNumber ? `<tr><td class="lbl">Reference / UTR:</td><td>${r.referenceNumber}</td></tr>` : ''}
+                            ${r.billNumber ? `<tr><td class="lbl">Bill Number:</td><td>${r.billNumber}</td></tr>` : ''}
+                          </table>
+                          <div class="amt-box">
+                            <div>
+                              <div style="font-size:11px;color:#065f46;font-weight:bold;">AMOUNT RECEIVED (જમા રકમ)</div>
+                              <div style="font-size:20px;font-weight:900;color:#064e3b;">₹ ${r.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                            </div>
+                            <div style="text-align:right;">
+                              <div style="font-size:11px;color:#6b7280;font-weight:bold;">NEW BALANCE (બાકી રકમ)</div>
+                              <div style="font-size:16px;font-weight:900;color:#9f1239;">₹ ${r.newBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                            </div>
+                          </div>
+                          <div class="ftr">
+                            <span>Jalaram Brokers, Anand</span>
+                            <span>Authorized Signatory</span>
+                          </div>
+                        </div>
+                        <script>window.onload = function() { window.print(); }</script>
+                        </body></html>
+                      `);
+                      win.document.close();
+                    }}
+                    className="py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <Printer size={15} />
+                    <span>PDF / પ્રિન્ટ (Print)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const r = paymentReceiptModal;
+                      const subject = `Payment Receipt - ${r.partyName} (Rs ${r.amountPaid.toLocaleString('en-IN')})`;
+                      const body = `JALARAM BROKERS - PAYMENT RECEIPT\n---------------------------------\nDate: ${r.paymentDate}\nParty: ${r.partyName}\n\nAmount Received: Rs ${r.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\nPayment Mode: ${r.paymentMode}\n${r.referenceNumber ? `Reference / UTR: ${r.referenceNumber}\n` : ''}${r.billNumber ? `Bill Number: ${r.billNumber}\n` : ''}New Remaining Balance: Rs ${r.newBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n\nThank you for your cooperation.\nJalaram Brokers, Anand`;
+                      window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank');
+                    }}
+                    className="py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <Mail size={15} />
+                    <span>Email મોકલો (Email)</span>
+                  </button>
+                </div>
 
                 <button
                   type="button"

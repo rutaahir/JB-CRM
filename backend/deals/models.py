@@ -51,6 +51,7 @@ class Deal(models.Model):
     quantity_unit = models.CharField(max_length=20, default="BAG", choices=[('BAG', 'BAG'), ('MAN', 'મણ')], verbose_name="Quantity Unit")
     rate = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), verbose_name="Rate (₹)")
     rate_unit = models.CharField(max_length=50, default="BAG", choices=[('BAG', 'BAG'), ('MAN', 'મણ')], verbose_name="Rate Unit")
+    vatav_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0.00'), verbose_name="Vatav (%)")
     gross_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, verbose_name="Gross Deal Amount (₹)")
 
     # Status fields (Single Delivery/Payment status per client spec)
@@ -330,17 +331,22 @@ def sync_deal_side_effects(deal):
     product = deal.product
 
     d_date_str = deal.date.strftime('%d-%m-%Y') if hasattr(deal.date, 'strftime') else str(deal.date)
+    vatav_val = deal.vatav_percent if deal.vatav_percent is not None else Decimal('0.00')
+    vatav_str = f"{int(vatav_val)}" if vatav_val == int(vatav_val) else f"{vatav_val}"
+    buyer_gst = (buyer.gst_no or '').strip() or 'N/A'
+    mill_gst = (mill.gst_no or '').strip() or 'N/A'
 
     msg_mill = (
         f"*JALARAM BROKERS - SAUDA ORDER CONFIRMATION*\n"
         f"Sauda No: {deal.deal_number}\n"
         f"Date: {d_date_str}\n"
         f"Buyer: {buyer.name}" + (f" ({buyer.city})" if buyer.city else "") + f"\n"
+        f"Party GST: {buyer_gst}\n"
         f"Mill / Supplier: {mill.name}\n"
         f"Product: {product.name}\n"
         f"Quantity: {deal.quantity} {deal.quantity_unit}\n"
         f"Rate: Rs {deal.rate} / {deal.rate_unit}\n"
-        f"Delivery / Payment: {deal.delivery_payment_status or deal.delivery_status or 'Pending'}\n"
+        f"Vatav: {vatav_str}%\n"
         f"Please confirm dispatch date and transport details."
     )
 
@@ -349,10 +355,11 @@ def sync_deal_side_effects(deal):
         f"Sauda No: {deal.deal_number}\n"
         f"Date: {d_date_str}\n"
         f"Supplier Mill: {mill.name}\n"
+        f"Party GST: {buyer_gst}\n"
         f"Product: {product.name}\n"
         f"Quantity: {deal.quantity} {deal.quantity_unit}\n"
         f"Rate: Rs {deal.rate} / {deal.rate_unit}\n"
-        f"Delivery / Payment: {deal.delivery_payment_status or deal.delivery_status or 'Pending'}\n"
+        f"Vatav: {vatav_str}%\n"
         f"Thank you for your business."
     )
 

@@ -88,6 +88,8 @@ class DealSerializer(serializers.ModelSerializer):
     brokerage_payments = BrokeragePaymentSerializer(many=True, read_only=True)
     company_contact_name = serializers.ReadOnlyField(source='company_contact.name')
     buyer_contact_name = serializers.ReadOnlyField(source='buyer_contact.name')
+    buyer_gst = serializers.ReadOnlyField(source='buyer_contact.gst_no')
+    company_gst = serializers.ReadOnlyField(source='company_contact.gst_no')
     product_name_display = serializers.ReadOnlyField(source='product.name')
     mill_order_number = serializers.SerializerMethodField()
     whatsapp_message_mill = serializers.SerializerMethodField()

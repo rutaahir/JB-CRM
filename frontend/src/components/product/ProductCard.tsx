@@ -82,15 +82,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {product.name}
         </h4>
 
-        {/* Pricing & Packaging Badges */}
+        {/* Pricing & Vatav Badges */}
         <div className="mt-2 space-y-1">
+          {Number(product.for_rate || 0) > 0 && (product.rate_type === 'FOR' || Number(product.xfactory_rate || 0) === 0) ? (
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="text-slate-500 text-[11px]">🚚 F.O.R.:</span>
+              <span className="font-mono text-sky-800">₹{Number(product.for_rate || 0).toLocaleString('en-IN')}/{product.price_unit || 'BAG'}</span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="text-slate-500 text-[11px]">🏭 Ex-Factory:</span>
+              <span className="font-mono text-emerald-800">₹{Number(product.xfactory_rate || 0).toLocaleString('en-IN')}/{product.price_unit || 'BAG'}</span>
+            </div>
+          )}
           <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-slate-500 text-[11px]">Ex-Factory:</span>
-            <span className="font-mono text-emerald-800">₹{Number(product.xfactory_rate || 0).toLocaleString('en-IN')}/{product.price_unit || 'BAG'}</span>
-          </div>
-          <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-slate-500 text-[11px]">F.O.R.:</span>
-            <span className="font-mono text-sky-800">₹{Number(product.for_rate || 0).toLocaleString('en-IN')}/{product.price_unit || 'BAG'}</span>
+            <span className="text-slate-500 text-[11px]">વટાવ (Vatav):</span>
+            <span className="font-mono text-amber-800">{Number(product.vatav_percent || 0)}%</span>
           </div>
           <div className="pt-1 flex items-center justify-between gap-1 flex-wrap">
             <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">

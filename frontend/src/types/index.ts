@@ -72,9 +72,11 @@ export interface Product {
   deals_count?: number;
   category?: number | null;
   category_name?: string;
+  rate_type?: 'EX_FACTORY' | 'FOR';
   xfactory_rate?: number | string;
   for_rate?: number | string;
   price_unit?: string;
+  vatav_percent?: number | string;
   packing_size?: number | string;
   packing_unit?: string;
   packaging_type?: string;
@@ -171,11 +173,13 @@ export interface Deal {
   seller_name: string;
   company_contact?: number | null;
   company_contact_name?: string;
+  company_gst?: string;
   buyer?: number | null;
   buyer_name: string;
   buyer_city: string;
   buyer_contact?: number | null;
   buyer_contact_name?: string;
+  buyer_gst?: string;
   product: number | null;
   product_name: string;
   product_name_display?: string;
@@ -183,6 +187,7 @@ export interface Deal {
   quantity: number;
   rate: string | number;
   rate_unit: string;
+  vatav_percent?: number | string;
   gross_amount: string | number;
   brokerage_type: 'PER_UNIT' | 'PERCENTAGE';
   brokerage_rate: string | number;

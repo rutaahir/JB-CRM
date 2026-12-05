@@ -60,6 +60,15 @@ export interface PartyBalanceSummary {
   }>;
 }
 
+export interface MillFilterSummary {
+  seller_name: string;
+  company_contact_id: number | null;
+  bills_count: number;
+  pending_bills_count: number;
+  total_billed: number;
+  total_balance: number;
+}
+
 export const recoveriesApi = {
   getRecoveries: async (params?: Record<string, any>) => {
     const response = await apiClient.get<PaginatedResponse<RecoveryRecord> | RecoveryRecord[]>('/recoveries/', { params });
@@ -69,8 +78,13 @@ export const recoveriesApi = {
     return response.data;
   },
 
-  getPartySummary: async () => {
-    const response = await apiClient.get<PartyBalanceSummary[]>('/recoveries/party_summary/');
+  getMillFilters: async () => {
+    const response = await apiClient.get<MillFilterSummary[]>('/recoveries/mill-filters/');
+    return response.data;
+  },
+
+  getPartySummary: async (params?: Record<string, any>) => {
+    const response = await apiClient.get<PartyBalanceSummary[]>('/recoveries/party_summary/', { params });
     return response.data;
   },
 

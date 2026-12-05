@@ -116,9 +116,39 @@ export const dealsApi = {
     return res.data;
   },
 
-  updatePartyTarget: async (id: number, data: { target_quantity: number }) => {
+  updatePartyTarget: async (id: number, data: { target_quantity: number; target_unit?: string; month_str?: string }) => {
     const res = await apiClient.patch<any>(`/party-targets/${id}/`, data);
     return res.data;
+  },
+
+  bulkSavePartyTargets: async (data: {
+    buyer_contact: number;
+    month_str: string;
+    targets: Array<{ product: number; target_quantity: number; target_unit: string }>;
+  }) => {
+    const res = await apiClient.post<any>('/party-targets/bulk_save/', data);
+    return res.data;
+  },
+
+  importExcel: async (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await apiClient.post<any>('/deals/import_excel/', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data;
+  },
+
+  downloadImportTemplate: async () => {
+    const res = await apiClient.get('/deals/import_template/', { responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'Sauda_Import_Template.csv');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
   },
 
   getPartyMappings: async (params?: Record<string, any>) => {

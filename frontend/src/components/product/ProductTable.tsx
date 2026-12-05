@@ -85,16 +85,22 @@ export const ProductTable: React.FC<ProductTableProps> = ({
                       </div>
                     </td>
 
-                    {/* Rates (Ex-Factory & F.O.R.) */}
+                    {/* Rates (Ex-Factory or F.O.R. + Vatav %) */}
                     <td className="py-3 px-4 whitespace-nowrap">
                       <div className="space-y-0.5">
-                        <div className="text-xs font-bold text-slate-800">
-                          Ex-Factory: <span className="font-mono text-emerald-800 font-extrabold">₹{Number(p.xfactory_rate || 0).toLocaleString('en-IN')}</span>
-                          <span className="text-[10px] text-slate-400 ml-1">/{p.price_unit || 'BAG'}</span>
-                        </div>
-                        <div className="text-[11px] font-semibold text-slate-600">
-                          F.O.R.: <span className="font-mono text-sky-800 font-extrabold">₹{Number(p.for_rate || 0).toLocaleString('en-IN')}</span>
-                          <span className="text-[10px] text-slate-400 ml-1">/{p.price_unit || 'BAG'}</span>
+                        {Number(p.for_rate || 0) > 0 && (p.rate_type === 'FOR' || Number(p.xfactory_rate || 0) === 0) ? (
+                          <div className="text-xs font-bold text-slate-800">
+                            🚚 F.O.R.: <span className="font-mono text-sky-800 font-extrabold">₹{Number(p.for_rate || 0).toLocaleString('en-IN')}</span>
+                            <span className="text-[10px] text-slate-400 ml-1">/{p.price_unit || 'BAG'}</span>
+                          </div>
+                        ) : (
+                          <div className="text-xs font-bold text-slate-800">
+                            🏭 Ex-Factory: <span className="font-mono text-emerald-800 font-extrabold">₹{Number(p.xfactory_rate || 0).toLocaleString('en-IN')}</span>
+                            <span className="text-[10px] text-slate-400 ml-1">/{p.price_unit || 'BAG'}</span>
+                          </div>
+                        )}
+                        <div className="text-[11px] font-semibold text-amber-800">
+                          વટાવ (Vatav): <span className="font-mono font-bold">{Number(p.vatav_percent || 0)}%</span>
                         </div>
                       </div>
                     </td>

@@ -28,9 +28,15 @@ class Product(models.Model):
     name = models.CharField(max_length=255, verbose_name="Product Name")
     
     # Pricing fields: Ex-Factory and F.O.R. (delivered)
+    RATE_TYPE_CHOICES = [
+        ('EX_FACTORY', 'Ex-Factory / મીલ રેટ'),
+        ('FOR', 'F.O.R. / પહોંચ રેટ'),
+    ]
+    rate_type = models.CharField(max_length=20, choices=RATE_TYPE_CHOICES, default='EX_FACTORY', verbose_name="Rate Type")
     xfactory_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name="Ex-Factory Rate / મીલ રેટ (₹)")
     for_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name="F.O.R. Rate / પહોંચ રેટ (₹)")
     price_unit = models.CharField(max_length=20, default='BAG', verbose_name="Price Unit (BAG, મણ, etc.)")
+    vatav_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0.00'), verbose_name="Vatav (%)")
 
     # Packaging and Quantity configurations
     packing_size = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('50.00'), verbose_name="Packing Size (e.g. 20, 50)")
