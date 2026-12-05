@@ -686,50 +686,67 @@ export const RecoveriesPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Company-Wise / Mill Partner Filter Bar */}
+          {/* Company-Wise / Mill Partner Filter Bar (Responsive & Scalable for 50+ Companies) */}
           {millFilters.length > 0 && (
-            <div className="bg-slate-50/90 border border-slate-200 rounded-2xl p-3 space-y-2">
-              <div className="flex items-center justify-between">
+            <div className="bg-slate-50/90 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                  <Building2 size={13} className="text-[#0B3B24]" />
-                  <span>સપ્લાયર મિલ / કંપની મુજબ ડેટા જુઓ (Filter by Uploaded Mill / Company):</span>
+                  <Building2 size={13} className="text-[#0B3B24] shrink-0" />
+                  <span>સપ્લાયર મિલ / કંપની મુજબ ડેટા જુઓ ({millFilters.length} Companies):</span>
                 </span>
-                {selectedMillFilter !== 'ALL' && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMillFilter('ALL')}
-                    className="text-[11px] font-bold text-rose-700 hover:underline cursor-pointer"
+
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <select
+                    value={selectedMillFilter}
+                    onChange={(e) => setSelectedMillFilter(e.target.value)}
+                    className="flex-1 sm:w-64 px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0B3B24]/20 truncate"
                   >
-                    બધું જુઓ (Show All)
-                  </button>
-                )}
+                    <option value="ALL">તમામ કંપનીઓ (All {millFilters.length} Mills)</option>
+                    {millFilters.map((m) => (
+                      <option key={m.seller_name} value={m.seller_name}>
+                        {m.seller_name.length > 36 ? m.seller_name.slice(0, 36) + '…' : m.seller_name} ({m.bills_count} Bills • ₹{m.total_balance.toLocaleString('en-IN')})
+                      </option>
+                    ))}
+                  </select>
+                  {selectedMillFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMillFilter('ALL')}
+                      className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold hover:bg-rose-100 shrink-0 cursor-pointer"
+                    >
+                      Show All
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-1.5 flex-wrap">
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 <button
                   type="button"
                   onClick={() => setSelectedMillFilter('ALL')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                     selectedMillFilter === 'ALL'
                       ? 'bg-[#0B3B24] text-white shadow-2xs'
                       : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  તમામ કંપનીઓ (All)
+                  તમામ (All)
                 </button>
-                {millFilters.map((m) => (
+                {millFilters.slice(0, 6).map((m) => (
                   <button
                     key={m.seller_name}
                     type="button"
+                    title={m.seller_name}
                     onClick={() => setSelectedMillFilter(m.seller_name)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 max-w-[210px] cursor-pointer ${
                       selectedMillFilter.toLowerCase() === m.seller_name.toLowerCase()
                         ? 'bg-[#0B3B24] text-white shadow-2xs'
                         : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                     }`}
                   >
-                    <span>{m.seller_name}</span>
+                    <span className="truncate">{m.seller_name}</span>
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono shrink-0 ${
                         selectedMillFilter.toLowerCase() === m.seller_name.toLowerCase()
                           ? 'bg-white/20 text-white'
                           : 'bg-slate-100 text-slate-600'
@@ -739,6 +756,11 @@ export const RecoveriesPage: React.FC = () => {
                     </span>
                   </button>
                 ))}
+                {millFilters.length > 6 && (
+                  <span className="text-[11px] font-semibold text-slate-500 px-2 shrink-0">
+                    +{millFilters.length - 6} વધુ (ડ્રોપડાઉન જુઓ)
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -845,10 +867,10 @@ export const RecoveriesPage: React.FC = () => {
                             }`}
                           >
                             {/* Company Name & City */}
-                            <td className="py-3 px-4 sm:px-6 whitespace-nowrap">
-                              <div className="flex items-center gap-3">
+                            <td className="py-3 px-4 sm:px-6 max-w-[260px] lg:max-w-[300px]">
+                              <div className="flex items-start gap-3">
                                 <div
-                                  className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 ${
                                     hasBalance
                                       ? 'bg-rose-100 text-rose-800 border border-rose-200'
                                       : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
@@ -856,9 +878,9 @@ export const RecoveriesPage: React.FC = () => {
                                 >
                                   {party.company_name.charAt(0).toUpperCase()}
                                 </div>
-                                <div>
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <p className="font-bold text-slate-900 text-sm">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <p className="font-bold text-slate-900 text-sm break-words leading-snug" title={party.company_name}>
                                       {party.company_name}
                                     </p>
                                     {!hasBalance && (
