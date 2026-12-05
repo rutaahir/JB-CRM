@@ -309,17 +309,20 @@ def parse_fifo_receivables(text_lines, year_cand):
             continue
         upper_line = line_clean.upper()
         if any(hdr in upper_line for hdr in [
-            'A/C. RECEIVABLE', 'FIFO REPORT', 'AS ON DATE', 'PARTY NAME',
+            'A/C. RECEIVABLE', 'FIFO REPORT', 'BROKERWISE RECEIVABLE', 'AS ON DATE', 'PARTY NAME',
             'BILL NO', 'PAGE :', 'PHONE NO', 'PAN-', 'VASAVAD ROAD',
-            'TOTAL', 'GRAND TOTAL'
+            'TOTAL', 'GRAND TOTAL', 'CUMULATIVE'
         ]):
+            continue
+
+        if upper_line in ('JALARAM BROKER', 'JALARAM BROKERS'):
             continue
 
         if re.match(r'^\s*₹?\s*[\d,]+(?:\.\d{2})?\s*$', line_clean):
             continue
 
         m = re.search(
-            r'(?P<bill>(?:BH/\d+|GTF/\d+|[A-Za-z0-9_/-]{2,30}))\s+'
+            r'(?P<bill>(?:BH/\d+|GTF/\d+|GB/\d+|[A-Za-z0-9_/-]{2,30}))\s+'
             r'(?P<date>\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\s+'
             r'(?:(?P<due>\d+)\s+)?'
             r'(?P<bill_amt>[\d,]+(?:\.\d{2})?)'
@@ -448,6 +451,8 @@ def extract_pdf_data(file_path_or_text):
             ]):
                 detected_company = line.strip()
                 break
+        if not detected_company and lines and not any(k in lines[0].upper() for k in ['PAGE', 'DATE', 'PARTY NAME', 'BILL NO']):
+            detected_company = lines[0].strip()
 
     # Look for year in header
     dt_m = re.search(r'\b(?:\d{1,2}[/-]\d{1,2}[/-])(\d{4})\b', first_lines_text)
@@ -460,7 +465,7 @@ def extract_pdf_data(file_path_or_text):
         statement_type = "SHREE_VIJAY_OUTSTANDING"
     elif 'OUT-STANDING RECEIVABLES' in upper_raw or '<-------- BILL / INVOICE ------->' in upper_raw or re.search(r'\bB0\d{4,5}-?\b', raw_text):
         statement_type = "AKASH_OUTSTANDING"
-    elif ('A/C. RECEIVABLE' in upper_raw or 'FIFO REPORT' in upper_raw) and ('BILL AMOUNT' in upper_raw or 'BALANCE AMT' in upper_raw):
+    elif ('A/C. RECEIVABLE' in upper_raw or 'FIFO REPORT' in upper_raw or 'BROKERWISE RECEIVABLE' in upper_raw or ('PARTY NAME' in upper_raw and 'BILL NO' in upper_raw and 'BILL DATE' in upper_raw)) and ('BILL AMOUNT' in upper_raw or 'BALANCE AMT' in upper_raw):
         statement_type = "FIFO_RECEIVABLE"
     elif 'DELI.DT.WISE ORDER REGISTERED' in upper_raw or 'PS SAUDA#' in upper_raw or re.search(r'^[A-Z]\s*\|', raw_text, re.MULTILINE):
         statement_type = "SAUDA_REGISTER"
@@ -533,7 +538,8 @@ def extract_pdf_data(file_path_or_text):
             if any(h in line.upper() for h in ['PAGE', 'REPORT', 'STATEMENT', 'TOTAL', 'PHONE', 'GSTIN', 'PAN', '11111111111']):
                 continue
             m_date = re.search(r'\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b', line)
-            amounts = re.findall(r'(?:₹\s*|Rs\.?\s*)?([\d,]{3,}(?:\.\d{2})?)', line)
+            # Only match standalone currency/decimal amounts (not numbers embedded inside bill numbers like GB/292)
+            amounts = re.findall(r'(?:^|\s)(?:₹\s*|Rs\.?\s*)?([\d,]+\.\d{2}|[\d,]{1,3}(?:,\d{2,3})+)(?=\s|$)', line)
             valid_amounts = [a for a in amounts if clean_amount(a) > Decimal('100.00')]
 
             if m_date and valid_amounts:
