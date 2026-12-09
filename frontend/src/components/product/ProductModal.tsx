@@ -48,6 +48,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [rateType, setRateType] = useState<'EX_FACTORY' | 'FOR'>('EX_FACTORY');
   const [rateValue, setRateValue] = useState<string>('');
   const [priceUnit, setPriceUnit] = useState<string>('BAG');
+  const [vatavType, setVatavType] = useState<'PERCENT' | 'PER_BAG'>('PERCENT');
   const [vatavPercent, setVatavPercent] = useState<string>('0');
   const [availableUnits, setAvailableUnits] = useState<string[]>(['BAG', 'MAN', 'TON', 'QUINTAL']);
   const [sellerCommissionRate, setSellerCommissionRate] = useState<string>('10');
@@ -68,6 +69,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           : (initEx > 0 ? String(initialData.xfactory_rate) : '')
       );
       setPriceUnit(initialData.price_unit || 'BAG');
+      setVatavType(initialData.vatav_type || 'PERCENT');
       setVatavPercent(
         initialData.vatav_percent !== undefined && initialData.vatav_percent !== null
           ? String(initialData.vatav_percent)
@@ -95,6 +97,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setRateType('EX_FACTORY');
       setRateValue('');
       setPriceUnit('BAG');
+      setVatavType('PERCENT');
       setVatavPercent('0');
       setAvailableUnits(['BAG', 'MAN', 'TON', 'QUINTAL']);
       setSellerCommissionRate('10');
@@ -138,6 +141,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       xfactory_rate: rateType === 'EX_FACTORY' ? numericRate : 0,
       for_rate: rateType === 'FOR' ? numericRate : 0,
       price_unit: priceUnit,
+      vatav_type: vatavType,
       vatav_percent: vatavPercent ? parseFloat(vatavPercent) : 0,
       available_units: availableUnits,
       seller_commission_rate: sellerCommissionRate ? parseFloat(sellerCommissionRate) : 0,
@@ -276,23 +280,51 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               </select>
             </div>
 
-            {/* Vatav in % */}
+            {/* Vatav in % or ₹/Bag */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                વટાવ (Vatav in %):
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-bold text-slate-600">
+                  વટાવ (Vatav):
+                </label>
+                <div className="inline-flex rounded-md border border-slate-300 overflow-hidden bg-white">
+                  <button
+                    type="button"
+                    onClick={() => setVatavType('PERCENT')}
+                    className={`px-1.5 py-0.5 text-[10px] font-bold cursor-pointer transition-colors ${
+                      vatavType === 'PERCENT'
+                        ? 'bg-amber-600 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    %
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVatavType('PER_BAG')}
+                    className={`px-1.5 py-0.5 text-[10px] font-bold cursor-pointer transition-colors ${
+                      vatavType === 'PER_BAG'
+                        ? 'bg-amber-600 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    ₹/Bag
+                  </button>
+                </div>
+              </div>
               <div className="relative">
                 <input
                   type="number"
                   step="0.01"
                   min="0"
-                  max="100"
+                  max={vatavType === 'PERCENT' ? '100' : undefined}
                   value={vatavPercent}
                   onChange={(e) => setVatavPercent(e.target.value)}
-                  placeholder="દા.ત. 1"
-                  className="w-full pl-3 pr-7 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-amber-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
+                  placeholder={vatavType === 'PERCENT' ? 'દા.ત. 1' : 'દા.ત. 10'}
+                  className="w-full pl-3 pr-12 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-amber-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
                 />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-xs">%</span>
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-[11px]">
+                  {vatavType === 'PERCENT' ? '%' : '₹/Bag'}
+                </span>
               </div>
             </div>
           </div>
@@ -371,6 +403,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   <option value="TON">TON (ટન)</option>
                   <option value="QUINTAL">QUINTAL (ક્વિન્ટલ)</option>
                   <option value="KG">KG (કિલો)</option>
+                  <option value="AMOUNT">Per Amount (રકમ દીઠ / %)</option>
                 </select>
               </div>
             </div>
@@ -385,21 +418,27 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 <span className="font-mono text-emerald-800 font-extrabold text-sm">
                   {sellerCommissionRate || '0'}
                 </span>
-                <span>per {commissionUnit}</span>
+                <span>
+                  {commissionUnit === 'AMOUNT' ? '% per Amount' : `per ${commissionUnit}`}
+                </span>
               </p>
               <p className="font-bold text-blue-900 flex items-center gap-1.5">
                 <span>Buyer Comm:</span>
                 <span className="font-mono text-sky-800 font-extrabold text-sm">
                   {buyerCommissionRate || '0'}
                 </span>
-                <span>per {commissionUnit}</span>
+                <span>
+                  {commissionUnit === 'AMOUNT' ? '% per Amount' : `per ${commissionUnit}`}
+                </span>
               </p>
               <div className="pt-1.5 border-t border-blue-200/80 mt-1 flex items-center gap-2">
                 <span className="text-[11px] text-slate-600 font-semibold">
                   કુલ કમિશન આવક (Total Brokerage Earned):
                 </span>
                 <span className="font-mono font-black text-emerald-900 text-xs bg-emerald-100/90 px-2 py-0.5 rounded-md border border-emerald-300">
-                  ₹{(Number(sellerCommissionRate || 0) + Number(buyerCommissionRate || 0)).toFixed(2)} per {commissionUnit}
+                  {commissionUnit === 'AMOUNT'
+                    ? `${(Number(sellerCommissionRate || 0) + Number(buyerCommissionRate || 0)).toFixed(2)}% per Amount`
+                    : `₹${(Number(sellerCommissionRate || 0) + Number(buyerCommissionRate || 0)).toFixed(2)} per ${commissionUnit}`}
                 </span>
               </div>
             </div>

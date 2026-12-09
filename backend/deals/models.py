@@ -335,14 +335,19 @@ def sync_deal_side_effects(deal):
     vatav_str = f"{int(vatav_val)}" if vatav_val == int(vatav_val) else f"{vatav_val}"
     buyer_gst = (buyer.gst_no or '').strip() or 'N/A'
     mill_gst = (mill.gst_no or '').strip() or 'N/A'
+    buyer_mobile = (buyer.mobile_1 or buyer.phone_office_1 or '').strip() or 'N/A'
+    mill_mobile = (mill.mobile_1 or mill.phone_office_1 or '').strip() or 'N/A'
 
     msg_mill = (
         f"*JALARAM BROKERS - SAUDA ORDER CONFIRMATION*\n"
         f"Sauda No: {deal.deal_number}\n"
         f"Date: {d_date_str}\n"
         f"Buyer: {buyer.name}" + (f" ({buyer.city})" if buyer.city else "") + f"\n"
-        f"Party GST: {buyer_gst}\n"
+        f"Buyer Mobile: {buyer_mobile}\n"
+        f"Buyer GST: {buyer_gst}\n"
         f"Mill / Supplier: {mill.name}\n"
+        f"Mill Mobile: {mill_mobile}\n"
+        f"Mill GST: {mill_gst}\n"
         f"Product: {product.name}\n"
         f"Quantity: {deal.quantity} {deal.quantity_unit}\n"
         f"Rate: Rs {deal.rate} / {deal.rate_unit}\n"
@@ -355,7 +360,11 @@ def sync_deal_side_effects(deal):
         f"Sauda No: {deal.deal_number}\n"
         f"Date: {d_date_str}\n"
         f"Supplier Mill: {mill.name}\n"
-        f"Party GST: {buyer_gst}\n"
+        f"Mill Mobile: {mill_mobile}\n"
+        f"Mill GST: {mill_gst}\n"
+        f"Buyer: {buyer.name}" + (f" ({buyer.city})" if buyer.city else "") + f"\n"
+        f"Buyer Mobile: {buyer_mobile}\n"
+        f"Buyer GST: {buyer_gst}\n"
         f"Product: {product.name}\n"
         f"Quantity: {deal.quantity} {deal.quantity_unit}\n"
         f"Rate: Rs {deal.rate} / {deal.rate_unit}\n"

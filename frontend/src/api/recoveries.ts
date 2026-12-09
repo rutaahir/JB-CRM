@@ -156,6 +156,8 @@ export const recoveriesApi = {
     buyer_contact_id?: number | string;
     buyer_id?: number | string;
     party_name?: string;
+    company_contact_id?: number | string;
+    seller_name?: string;
     bill_ids?: number[];
     next_follow_up_date: string;
     follow_up_notes?: string;
@@ -167,6 +169,44 @@ export const recoveriesApi = {
       follow_up_notes: string;
       updated_count: number;
     }>('/recoveries/set_follow_up/', data);
+    return response.data;
+  },
+
+  clearFollowUp: async (data: {
+    followup_id?: number;
+    buyer_contact_id?: number | string;
+    buyer_id?: number | string;
+    party_name?: string;
+  }) => {
+    const response = await apiClient.post<{ success: boolean; message: string }>('/recoveries/clear_follow_up/', data);
+    return response.data;
+  },
+
+  clearCompanyBills: async (data: { seller_name?: string; company_contact_id?: number | string }) => {
+    const response = await apiClient.post<{
+      success: boolean;
+      deleted_count: number;
+      kept_count: number;
+      message: string;
+    }>('/recoveries/clear_company_bills/', data);
+    return response.data;
+  },
+
+  getFollowUps: async (params?: Record<string, any>) => {
+    const response = await apiClient.get<Array<{
+      id: number;
+      buyer_contact_id: number | null;
+      buyer_id: number | null;
+      party_name: string;
+      city: string;
+      phone: string;
+      company_contact_id: number | null;
+      seller_name: string;
+      next_follow_up_date: string;
+      follow_up_notes: string;
+      days_until: number;
+      is_due: boolean;
+    }>>('/recoveries/follow_ups/', { params });
     return response.data;
   },
 
@@ -187,8 +227,25 @@ export const recoveriesApi = {
     return response.data;
   },
 
-  saveVerifiedRecords: async (statementId: number, data: { records: any[]; target?: string; seller_id?: any }) => {
+  saveVerifiedRecords: async (statementId: number, data: { records: any[]; target?: string; seller_id?: any; company_contact_id?: any }) => {
     const response = await apiClient.post<any>(`/statements/save-verified/${statementId}/`, data);
+    return response.data;
+  },
+
+  getStatements: async (params?: Record<string, any>) => {
+    const response = await apiClient.get<any[]>('/statements/', {
+      params: { exclude_type: 'PENDING_ORDER', ...params },
+    });
+    return response.data;
+  },
+
+  rollbackStatement: async (statementId: number) => {
+    const response = await apiClient.post<{
+      success: boolean;
+      message: string;
+      deals_deleted: number;
+      recoveries_deleted: number;
+    }>(`/statements/${statementId}/rollback/`);
     return response.data;
   },
 };

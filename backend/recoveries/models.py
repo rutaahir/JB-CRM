@@ -139,3 +139,37 @@ class PaymentReceipt(models.Model):
         new_balance = max(Decimal('0.00'), self.recovery.billed_amount - total_settled)
         self.recovery.balance_amount = new_balance
         self.recovery.save()
+
+
+class PartyFollowUp(models.Model):
+    """
+    Persistent calendar follow-up / promised payment date per Buyer Party.
+    Survives PDF deletion/replacement; only removable by Admin.
+    """
+    buyer_contact = models.ForeignKey(
+        'contacts.Contact', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='party_followups', verbose_name="Buyer (Party ID)"
+    )
+    buyer = models.ForeignKey(
+        Buyer, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='party_followups', verbose_name="Buyer / Party"
+    )
+    party_name = models.CharField(max_length=255, db_index=True, verbose_name="Party Name")
+    company_contact = models.ForeignKey(
+        'contacts.Contact', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='company_party_followups', verbose_name="Company / Mill (Optional)"
+    )
+    seller_name = models.CharField(max_length=255, blank=True, default='', verbose_name="Mill / Company Name")
+    next_follow_up_date = models.DateField(db_index=True, verbose_name="Promised / Follow-up Date")
+    follow_up_notes = models.TextField(blank=True, default='', verbose_name="Follow-up Remarks / Promise")
+    is_active = models.BooleanField(default=True, db_index=True, verbose_name="Active")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['next_follow_up_date', '-updated_at']
+        verbose_name = "Party Follow-up"
+        verbose_name_plural = "Party Follow-ups"
+
+    def __str__(self):
+        return f"{self.party_name} - {self.next_follow_up_date}"

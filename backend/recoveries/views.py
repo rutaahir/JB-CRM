@@ -7,7 +7,7 @@ from django.db import transaction
 from decimal import Decimal
 from datetime import timedelta
 
-from .models import RecoveryRecord, PaymentReceipt
+from .models import RecoveryRecord, PaymentReceipt, PartyFollowUp
 from .serializers import RecoveryRecordSerializer, PaymentReceiptSerializer
 from buyers.models import Buyer
 
@@ -143,6 +143,25 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
                 'next_follow_up_date': rec.next_follow_up_date.strftime('%Y-%m-%d') if rec.next_follow_up_date else None,
                 'follow_up_notes': rec.follow_up_notes or '',
             })
+
+        # Merge persistent PartyFollowUp records (survive PDF delete/replace)
+        fu_qs = PartyFollowUp.objects.filter(is_active=True)
+        if company_contact_id:
+            fu_qs = fu_qs.filter(Q(company_contact_id=company_contact_id) | Q(company_contact__isnull=True, seller_name=''))
+        elif seller_name_filter and seller_name_filter != 'ALL':
+            fu_qs = fu_qs.filter(Q(seller_name__iexact=seller_name_filter) | Q(company_contact__name__iexact=seller_name_filter) | Q(seller_name=''))
+
+        fu_by_key = {}
+        for fu in fu_qs:
+            fkey = fu.buyer_contact_id or (f"b_{fu.buyer_id}" if fu.buyer_id else fu.party_name.strip().lower())
+            fu_by_key[fkey] = fu
+
+        for key, p in parties.items():
+            fu = fu_by_key.get(key) or fu_by_key.get(p['company_name'].strip().lower())
+            if fu:
+                p['next_follow_up_date'] = fu.next_follow_up_date
+                if fu.follow_up_notes:
+                    p['follow_up_notes'] = fu.follow_up_notes
 
         result = []
         for p in parties.values():
@@ -302,17 +321,26 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'])
     def set_follow_up(self, request):
         """
-        Sets follow-up date and remarks for a party or specific recovery bills.
+        Sets persistent follow-up date and remarks for a party (and any matching recovery bills).
+        Follow-ups persist across PDF deletions/replacements until explicitly removed by Admin.
         """
+        from datetime import datetime
         buyer_contact_id = request.data.get('buyer_contact_id')
         buyer_id = request.data.get('buyer_id')
         party_name = request.data.get('party_name', '').strip()
+        company_contact_id = request.data.get('company_contact_id')
+        seller_name = request.data.get('seller_name', '').strip()
         bill_ids = request.data.get('bill_ids', [])
-        next_date = request.data.get('next_follow_up_date')
+        next_date_str = request.data.get('next_follow_up_date')
         notes = request.data.get('follow_up_notes', '').strip()
 
-        if not next_date:
+        if not next_date_str:
             return Response({'error': 'next_follow_up_date is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            next_date = datetime.strptime(str(next_date_str), '%Y-%m-%d').date()
+        except ValueError:
+            return Response({'error': 'Invalid date format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
 
         qs = RecoveryRecord.objects.all()
         if bill_ids:
@@ -327,13 +355,181 @@ class RecoveryRecordViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Party or bills must be specified'}, status=status.HTTP_400_BAD_REQUEST)
 
         updated = qs.update(next_follow_up_date=next_date, follow_up_notes=notes)
+
+        # Upsert persistent PartyFollowUp so it is never lost when PDFs are deleted/replaced
+        fu_lookup = {}
+        if buyer_contact_id:
+            fu_lookup['buyer_contact_id'] = buyer_contact_id
+        elif buyer_id:
+            fu_lookup['buyer_id'] = buyer_id
+        else:
+            fu_lookup['party_name__iexact'] = party_name
+
+        if company_contact_id:
+            fu_lookup['company_contact_id'] = company_contact_id
+        elif seller_name and seller_name != 'ALL':
+            fu_lookup['seller_name__iexact'] = seller_name
+
+        existing_fu = PartyFollowUp.objects.filter(is_active=True, **fu_lookup).first()
+        if existing_fu:
+            existing_fu.next_follow_up_date = next_date
+            existing_fu.follow_up_notes = notes
+            if party_name:
+                existing_fu.party_name = party_name
+            existing_fu.save()
+        else:
+            PartyFollowUp.objects.create(
+                buyer_contact_id=buyer_contact_id or None,
+                buyer_id=buyer_id or None,
+                party_name=party_name or (qs.first().buyer_name if qs.exists() else 'Party'),
+                company_contact_id=company_contact_id or None,
+                seller_name=seller_name if seller_name != 'ALL' else '',
+                next_follow_up_date=next_date,
+                follow_up_notes=notes,
+                is_active=True,
+            )
+
         return Response({
             'success': True,
-            'message': f'Follow-up scheduled for {next_date}. Updated {updated} bills.',
-            'next_follow_up_date': next_date,
+            'message': f'Follow-up scheduled for {next_date_str}. Updated {updated} bills.',
+            'next_follow_up_date': next_date_str,
             'follow_up_notes': notes,
             'updated_count': updated
         })
+
+    @action(detail=False, methods=['post'])
+    def clear_follow_up(self, request):
+        """
+        Admin-only endpoint to remove a scheduled follow-up from calendar & party.
+        """
+        user = request.user
+        if not (getattr(user, 'role', None) == 'ADMIN' or user.is_superuser):
+            return Response(
+                {'error': 'Only Admin can delete a scheduled follow-up.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        followup_id = request.data.get('followup_id')
+        buyer_contact_id = request.data.get('buyer_contact_id')
+        buyer_id = request.data.get('buyer_id')
+        party_name = request.data.get('party_name', '').strip()
+
+        fu_qs = PartyFollowUp.objects.filter(is_active=True)
+        rec_qs = RecoveryRecord.objects.all()
+
+        if followup_id:
+            fu_obj = PartyFollowUp.objects.filter(id=followup_id).first()
+            if not fu_obj:
+                return Response({'error': 'Follow-up record not found'}, status=status.HTTP_404_NOT_FOUND)
+            if fu_obj.buyer_contact_id:
+                rec_qs = rec_qs.filter(buyer_contact_id=fu_obj.buyer_contact_id)
+            elif fu_obj.buyer_id:
+                rec_qs = rec_qs.filter(buyer_id=fu_obj.buyer_id)
+            else:
+                rec_qs = rec_qs.filter(buyer_name__iexact=fu_obj.party_name)
+            fu_obj.is_active = False
+            fu_obj.save()
+        elif buyer_contact_id:
+            fu_qs.filter(buyer_contact_id=buyer_contact_id).update(is_active=False)
+            rec_qs = rec_qs.filter(buyer_contact_id=buyer_contact_id)
+        elif buyer_id:
+            fu_qs.filter(buyer_id=buyer_id).update(is_active=False)
+            rec_qs = rec_qs.filter(buyer_id=buyer_id)
+        elif party_name:
+            fu_qs.filter(party_name__iexact=party_name).update(is_active=False)
+            rec_qs = rec_qs.filter(buyer_name__iexact=party_name)
+        else:
+            return Response({'error': 'Specify followup_id or party'}, status=status.HTTP_400_BAD_REQUEST)
+
+        rec_qs.update(next_follow_up_date=None, follow_up_notes='')
+        return Response({'success': True, 'message': 'Follow-up removed by Admin.'})
+
+    @action(detail=False, methods=['post'])
+    def clear_company_bills(self, request):
+        """
+        Deletes old recovery bills for a company (or all companies) EXCEPT entries
+        where the client has a scheduled follow-up payment date.
+        """
+        seller_name = (request.data.get('seller_name') or '').strip()
+        company_contact_id = request.data.get('company_contact_id')
+
+        qs = RecoveryRecord.objects.all()
+        if company_contact_id:
+            qs = qs.filter(company_contact_id=company_contact_id)
+        elif seller_name and seller_name != 'ALL':
+            qs = qs.filter(Q(seller_name__iexact=seller_name) | Q(company_contact__name__iexact=seller_name))
+        else:
+            return Response({'error': 'Please select a specific company to clear old bills.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        active_fu_contact_ids = set(
+            PartyFollowUp.objects.filter(is_active=True, buyer_contact_id__isnull=False)
+            .values_list('buyer_contact_id', flat=True)
+        )
+        active_fu_names = {
+            n.strip().lower()
+            for n in PartyFollowUp.objects.filter(is_active=True).values_list('party_name', flat=True)
+            if n
+        }
+
+        deleted_count = 0
+        kept_count = 0
+        with transaction.atomic():
+            for rec in qs:
+                has_followup = bool(
+                    rec.next_follow_up_date
+                    or (rec.buyer_contact_id and rec.buyer_contact_id in active_fu_contact_ids)
+                    or (rec.buyer_name and rec.buyer_name.strip().lower() in active_fu_names)
+                )
+                if has_followup:
+                    kept_count += 1
+                else:
+                    rec.delete()
+                    deleted_count += 1
+
+        return Response({
+            'success': True,
+            'deleted_count': deleted_count,
+            'kept_count': kept_count,
+            'message': f'Deleted {deleted_count} old bills for {seller_name or "company"}. Kept {kept_count} follow-up entries.',
+        })
+
+    @action(detail=False, methods=['get'])
+    def follow_ups(self, request):
+        """
+        Returns all active persistent follow-up calendar entries.
+        """
+        today = timezone.now().date()
+        qs = PartyFollowUp.objects.filter(is_active=True).select_related('buyer_contact', 'company_contact').order_by('next_follow_up_date', '-updated_at')
+        company_contact_id = request.query_params.get('company_contact_id')
+        seller_name = request.query_params.get('seller_name')
+        if company_contact_id:
+            qs = qs.filter(Q(company_contact_id=company_contact_id) | Q(company_contact__isnull=True, seller_name=''))
+        elif seller_name and seller_name != 'ALL':
+            qs = qs.filter(Q(seller_name__iexact=seller_name) | Q(company_contact__name__iexact=seller_name) | Q(seller_name=''))
+
+        data = []
+        for fu in qs:
+            phone = ''
+            city = ''
+            if fu.buyer_contact:
+                phone = fu.buyer_contact.mobile_1 or fu.buyer_contact.phone_office_1 or ''
+                city = fu.buyer_contact.city or ''
+            delta = (fu.next_follow_up_date - today).days
+            data.append({
+                'id': fu.id,
+                'buyer_contact_id': fu.buyer_contact_id,
+                'buyer_id': fu.buyer_id,
+                'party_name': fu.party_name,
+                'city': city,
+                'phone': phone,
+                'company_contact_id': fu.company_contact_id,
+                'seller_name': fu.company_contact.name if fu.company_contact else fu.seller_name,
+                'next_follow_up_date': fu.next_follow_up_date.strftime('%Y-%m-%d'),
+                'follow_up_notes': fu.follow_up_notes,
+                'days_until': delta,
+                'is_due': delta <= 0,
+            })
+        return Response(data)
 
     @action(detail=False, methods=['post'])
     def allocate_payment(self, request):

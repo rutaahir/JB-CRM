@@ -26,6 +26,7 @@ import {
   Upload,
   FileSpreadsheet,
   Check,
+  Share2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { dealsApi } from '@/api/deals';
@@ -33,6 +34,12 @@ import { contactsApi } from '@/api/contacts';
 import { apiClient } from '@/api/client';
 import { Deal, Contact, Product } from '@/types';
 import { cn, formatWhatsAppUrl } from '@/lib/utils';
+import {
+  ContractNoteOptions,
+  printContractNote,
+  downloadContractNotePdf,
+  shareContractNoteOnWhatsApp,
+} from '@/lib/contractNote';
 
 interface SearchableContactSelectProps {
   contacts: Contact[];
@@ -479,6 +486,36 @@ export const DealsPage: React.FC = () => {
       setIsProductModalOpen(false);
     } catch (err: any) {
       toast.error(err.response?.data?.name?.[0] || err.response?.data?.detail || 'Failed to add product');
+    }
+  };
+
+  const handleDownloadContractPdf = async (options: ContractNoteOptions) => {
+    try {
+      const fileName = await downloadContractNotePdf(options);
+      toast.success(`PDF downloaded: ${fileName}`);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to generate Contract Note PDF');
+    }
+  };
+
+  const handleShareContractWhatsApp = async (
+    options: ContractNoteOptions & { phone?: string; message?: string; partyLabel: string }
+  ) => {
+    const { partyLabel, ...shareOpts } = options;
+    try {
+      const result = await shareContractNoteOnWhatsApp(shareOpts);
+      if (result === 'shared') {
+        toast.success(`Contract Note PDF shared to ${partyLabel}!`);
+      } else if (shareOpts.phone) {
+        toast.success(`PDF downloaded! Attach it in ${partyLabel}'s WhatsApp chat.`);
+      } else {
+        toast.success(`PDF downloaded & ${partyLabel} message copied to clipboard!`);
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+      console.error(err);
+      toast.error('Failed to share Contract Note PDF');
     }
   };
 
@@ -1179,25 +1216,76 @@ export const DealsPage: React.FC = () => {
                             </select>
                           </td>
                           <td className="py-3 px-3 text-center whitespace-nowrap">
-                            <button
-                              onClick={() => {
-                                const msg =
-                                  deal.whatsapp_message_buyer ||
-                                  `*JALARAM BROKERS - SAUDA CONFIRMATION*\nSauda No: ${deal.deal_number}\nDate: ${deal.date}\nProduct: ${pName}\nQty: ${deal.quantity} ${deal.quantity_unit || 'BAG'}\nRate: ₹${deal.rate} / ${deal.rate_unit || 'BAG'}`;
-                                const phone = (deal as any).buyer_contact?.mobile_1 || '';
-                                if (!phone) {
-                                  navigator.clipboard.writeText(msg);
-                                  toast.success('WhatsApp text copied to clipboard!');
-                                } else {
-                                  window.open(formatWhatsAppUrl(phone, msg), '_blank');
-                                }
-                              }}
-                              className="text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-1 font-bold text-[11px]"
-                              title="Send or copy WhatsApp Confirmation"
-                            >
-                              <MessageCircle size={14} className="text-emerald-600" />
-                              Send
-                            </button>
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const buyerObj = buyerContacts.find((c) => c.id === deal.buyer_contact);
+                                  const millObj = millContacts.find((c) => c.id === deal.company_contact);
+                                  const productObj = products.find((p) => p.id === deal.product);
+                                  printContractNote({
+                                    deal,
+                                    buyer: buyerObj,
+                                    mill: millObj,
+                                    product: productObj,
+                                  });
+                                }}
+                                className="text-sky-700 hover:text-sky-900 inline-flex items-center gap-1 font-bold text-[11px] cursor-pointer"
+                                title="Print Contract Note"
+                              >
+                                <Printer size={14} className="text-sky-600" />
+                                Print
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const buyerObj = buyerContacts.find((c) => c.id === deal.buyer_contact);
+                                  const millObj = millContacts.find((c) => c.id === deal.company_contact);
+                                  const productObj = products.find((p) => p.id === deal.product);
+                                  handleDownloadContractPdf({
+                                    deal,
+                                    buyer: buyerObj,
+                                    mill: millObj,
+                                    product: productObj,
+                                  });
+                                }}
+                                className="text-indigo-700 hover:text-indigo-900 inline-flex items-center gap-1 font-bold text-[11px] cursor-pointer"
+                                title="Download Contract Note PDF"
+                              >
+                                <Download size={14} className="text-indigo-600" />
+                                PDF
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const buyerObj = buyerContacts.find((c) => c.id === deal.buyer_contact);
+                                  const millObj = millContacts.find((c) => c.id === deal.company_contact);
+                                  const productObj = products.find((p) => p.id === deal.product);
+                                  const msg =
+                                    deal.whatsapp_message_buyer ||
+                                    `*JALARAM BROKERS - SAUDA CONFIRMATION*\nSauda No: ${deal.deal_number}\nDate: ${deal.date}\nProduct: ${pName}\nQty: ${deal.quantity} ${deal.quantity_unit || 'BAG'}\nRate: ₹${deal.rate} / ${deal.rate_unit || 'BAG'}`;
+                                  const phone =
+                                    deal.buyer_mobile ||
+                                    (deal as any).buyer_contact?.mobile_1 ||
+                                    buyerObj?.mobile_1 ||
+                                    '';
+                                  handleShareContractWhatsApp({
+                                    deal,
+                                    buyer: buyerObj,
+                                    mill: millObj,
+                                    product: productObj,
+                                    phone,
+                                    message: msg,
+                                    partyLabel: 'Buyer',
+                                  });
+                                }}
+                                className="text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-1 font-bold text-[11px] cursor-pointer"
+                                title="Share Contract Note PDF on WhatsApp"
+                              >
+                                <MessageCircle size={14} className="text-emerald-600" />
+                                Send
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1846,37 +1934,87 @@ export const DealsPage: React.FC = () => {
 
               {/* WhatsApp Message Preview */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-bold text-slate-700">
                     Ready WhatsApp Message for Mill / Supplier:
                   </span>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(savedDealSummary.whatsapp_message_mill);
-                      toast.success('Mill WhatsApp message copied to clipboard!');
-                    }}
-                    className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 cursor-pointer"
-                  >
-                    <Copy size={12} /> Copy Mill Text
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const millPhone =
+                          savedDealSummary.mill?.mobile_1 ||
+                          savedDealSummary.mill?.phone_office_1 ||
+                          savedDealSummary.deal.company_mobile ||
+                          '';
+                        if (!millPhone) {
+                          navigator.clipboard.writeText(savedDealSummary.whatsapp_message_mill);
+                          toast.success('Mill WhatsApp message copied (no mobile found on contact)');
+                        } else {
+                          window.open(
+                            formatWhatsAppUrl(millPhone, savedDealSummary.whatsapp_message_mill),
+                            '_blank'
+                          );
+                        }
+                      }}
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 flex items-center gap-1 cursor-pointer"
+                    >
+                      <MessageCircle size={12} /> Send to Mill
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(savedDealSummary.whatsapp_message_mill);
+                        toast.success('Mill WhatsApp message copied to clipboard!');
+                      }}
+                      className="text-xs font-semibold text-slate-700 hover:text-slate-950 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Copy size={12} /> Copy Mill Text
+                    </button>
+                  </div>
                 </div>
                 <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg text-xs font-mono text-slate-800 whitespace-pre-wrap leading-relaxed">
                   {savedDealSummary.whatsapp_message_mill}
                 </div>
 
-                <div className="flex items-center justify-between mt-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap mt-2">
                   <span className="text-xs font-bold text-slate-700">
                     Ready WhatsApp Message for Buyer:
                   </span>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(savedDealSummary.whatsapp_message_buyer);
-                      toast.success('Buyer WhatsApp message copied to clipboard!');
-                    }}
-                    className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 cursor-pointer"
-                  >
-                    <Copy size={12} /> Copy Buyer Text
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const buyerPhone =
+                          savedDealSummary.buyer?.mobile_1 ||
+                          savedDealSummary.buyer?.phone_office_1 ||
+                          savedDealSummary.deal.buyer_mobile ||
+                          '';
+                        if (!buyerPhone) {
+                          navigator.clipboard.writeText(savedDealSummary.whatsapp_message_buyer);
+                          toast.success('Buyer WhatsApp message copied (no mobile found on contact)');
+                        } else {
+                          window.open(
+                            formatWhatsAppUrl(buyerPhone, savedDealSummary.whatsapp_message_buyer),
+                            '_blank'
+                          );
+                        }
+                      }}
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 flex items-center gap-1 cursor-pointer"
+                    >
+                      <MessageCircle size={12} /> Send to Buyer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(savedDealSummary.whatsapp_message_buyer);
+                        toast.success('Buyer WhatsApp message copied to clipboard!');
+                      }}
+                      className="text-xs font-semibold text-slate-700 hover:text-slate-950 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Copy size={12} /> Copy Buyer Text
+                    </button>
+                  </div>
                 </div>
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-800 whitespace-pre-wrap leading-relaxed">
                   {savedDealSummary.whatsapp_message_buyer}
@@ -1886,7 +2024,7 @@ export const DealsPage: React.FC = () => {
 
             {/* Footer */}
             <div className="p-4 bg-slate-100 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   data-testid="modal-view-register-btn"
                   onClick={() => {
@@ -1900,62 +2038,77 @@ export const DealsPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    const d = savedDealSummary.deal;
-                    const buyerName = savedDealSummary.buyer?.name || d.buyer_name || '';
-                    const buyerCity = savedDealSummary.buyer?.city || d.buyer_city || '';
-                    const buyerGst = savedDealSummary.buyer?.gst_no || d.buyer_gst || 'N/A';
-                    const millName = savedDealSummary.mill?.name || d.seller_name || '';
-                    const prodName = savedDealSummary.product?.name || d.product_name || '';
-                    const vatav = d.vatav_percent ?? 0;
-                    const gross = d.gross_amount ? Number(d.gross_amount).toLocaleString('en-IN') : `${Number(d.rate) * Number(d.quantity)}`;
-                    const win = window.open('', '_blank', 'width=800,height=650');
-                    if (!win) return;
-                    win.document.write(`
-                      <html><head><title>Sauda Confirmation - ${d.deal_number}</title>
-                      <style>
-                        body { font-family: Arial, sans-serif; padding: 28px; color: #111827; }
-                        .box { max-width: 680px; margin: 0 auto; border: 2px solid #0B3B24; border-radius: 12px; padding: 24px; }
-                        .hdr { text-align: center; border-bottom: 2px solid #0B3B24; padding-bottom: 12px; margin-bottom: 18px; }
-                        .hdr h1 { margin: 0; color: #0B3B24; font-size: 22px; letter-spacing: 1px; }
-                        .hdr p { margin: 4px 0 0; font-size: 12px; color: #4b5563; }
-                        table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
-                        td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; }
-                        td.lbl { font-weight: bold; color: #374151; width: 40%; }
-                        .ftr { margin-top: 28px; display: flex; justify-content: space-between; font-size: 12px; color: #4b5563; }
-                        @media print { .no-print { display: none; } }
-                      </style></head><body>
-                      <div class="box">
-                        <div class="hdr">
-                          <h1>JALARAM BROKERS (જલારામ બ્રોકર્સ)</h1>
-                          <p>SAUDA CONFIRMATION SLIP / સોદા પાકી ચિઠ્ઠી</p>
-                        </div>
-                        <table>
-                          <tr><td class="lbl">Sauda Number:</td><td><strong>${d.deal_number}</strong></td></tr>
-                          <tr><td class="lbl">Date:</td><td>${d.date}</td></tr>
-                          <tr><td class="lbl">Mill / Supplier:</td><td><strong>${millName}</strong></td></tr>
-                          <tr><td class="lbl">Buyer Party:</td><td><strong>${buyerName}${buyerCity ? ` (${buyerCity})` : ''}</strong></td></tr>
-                          <tr><td class="lbl">Party GST No:</td><td><strong>${buyerGst}</strong></td></tr>
-                          <tr><td class="lbl">Product / Commodity:</td><td><strong>${prodName}</strong></td></tr>
-                          <tr><td class="lbl">Quantity:</td><td><strong>${d.quantity} ${d.quantity_unit}</strong></td></tr>
-                          <tr><td class="lbl">Rate:</td><td><strong>₹ ${d.rate} / ${d.rate_unit}</strong></td></tr>
-                          <tr><td class="lbl">Vatav (%):</td><td><strong>${vatav}%</strong></td></tr>
-                          <tr><td class="lbl">Gross Amount:</td><td><strong>₹ ${gross}</strong></td></tr>
-                        </table>
-                        <div class="ftr">
-                          <span>Generated by Jalaram Brokers CRM</span>
-                          <span>Authorized Signatory</span>
-                        </div>
-                      </div>
-                      <script>window.onload = function() { window.print(); }</script>
-                      </body></html>
-                    `);
-                    win.document.close();
-                  }}
+                  onClick={() =>
+                    printContractNote({
+                      deal: savedDealSummary.deal,
+                      buyer: savedDealSummary.buyer,
+                      mill: savedDealSummary.mill,
+                      product: savedDealSummary.product,
+                    })
+                  }
                   className="px-3.5 py-2 text-xs font-bold text-sky-900 bg-sky-100 hover:bg-sky-200 rounded-lg border border-sky-300 flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer size={14} />
-                  Save as PDF / Print
+                  Print
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleDownloadContractPdf({
+                      deal: savedDealSummary.deal,
+                      buyer: savedDealSummary.buyer,
+                      mill: savedDealSummary.mill,
+                      product: savedDealSummary.product,
+                    })
+                  }
+                  className="px-3.5 py-2 text-xs font-bold text-indigo-900 bg-indigo-100 hover:bg-indigo-200 rounded-lg border border-indigo-300 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download size={14} />
+                  Download PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleShareContractWhatsApp({
+                      deal: savedDealSummary.deal,
+                      buyer: savedDealSummary.buyer,
+                      mill: savedDealSummary.mill,
+                      product: savedDealSummary.product,
+                      phone:
+                        savedDealSummary.buyer?.mobile_1 ||
+                        savedDealSummary.buyer?.phone_office_1 ||
+                        savedDealSummary.deal.buyer_mobile ||
+                        '',
+                      message: savedDealSummary.whatsapp_message_buyer,
+                      partyLabel: 'Buyer',
+                    })
+                  }
+                  className="px-3.5 py-2 text-xs font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-lg border border-emerald-300 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 size={14} />
+                  Share PDF (Buyer)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleShareContractWhatsApp({
+                      deal: savedDealSummary.deal,
+                      buyer: savedDealSummary.buyer,
+                      mill: savedDealSummary.mill,
+                      product: savedDealSummary.product,
+                      phone:
+                        savedDealSummary.mill?.mobile_1 ||
+                        savedDealSummary.mill?.phone_office_1 ||
+                        savedDealSummary.deal.company_mobile ||
+                        '',
+                      message: savedDealSummary.whatsapp_message_mill,
+                      partyLabel: 'Mill',
+                    })
+                  }
+                  className="px-3.5 py-2 text-xs font-bold text-teal-900 bg-teal-100 hover:bg-teal-200 rounded-lg border border-teal-300 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 size={14} />
+                  Share PDF (Mill)
                 </button>
               </div>
               <button

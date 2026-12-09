@@ -31,19 +31,22 @@ import {
   Printer,
   Mail,
   MessageSquare,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { recoveriesApi, PartyBalanceSummary } from '@/api/recoveries';
 import { contactsApi } from '@/api/contacts';
 import { apiClient } from '@/api/client';
+import { useAuth } from '@/context/AuthContext';
 import { RecoveryRecord, Contact } from '@/types';
 import { cn, formatPrice } from '@/lib/utils';
 
 export const RecoveriesPage: React.FC = () => {
+  const { isAdmin } = useAuth();
   const queryClient = useQueryClient();
 
-  // Active Tab: 'party_summary' (Company Balances), 'invoices' (All Bills), 'upload' (PDF Upload)
-  const [activeTab, setActiveTab] = useState<'party_summary' | 'invoices' | 'upload'>('party_summary');
+  // Active Tab: 'party_summary' (Company Balances), 'invoices' (All Bills), 'followups' (Calendar), 'upload' (PDF Upload)
+  const [activeTab, setActiveTab] = useState<'party_summary' | 'invoices' | 'followups' | 'upload'>('party_summary');
 
   // Search & Filter state
   const [searchTerm, setSearchTerm] = useState('');
@@ -135,6 +138,21 @@ export const RecoveriesPage: React.FC = () => {
   const { data: contactsData } = useQuery({
     queryKey: ['contacts-dropdown-for-recoveries'],
     queryFn: () => contactsApi.getAllContactsList(),
+  });
+
+  // 5. Persistent Follow-up Calendar Entries
+  const { data: followUps = [] } = useQuery({
+    queryKey: ['recoveries-followups', selectedMillFilter],
+    queryFn: () =>
+      recoveriesApi.getFollowUps(
+        selectedMillFilter !== 'ALL' ? { seller_name: selectedMillFilter } : undefined
+      ),
+  });
+
+  // 6. Uploaded PDF Statements History (for Delete Old PDF & Upload New PDF workflow)
+  const { data: uploadedStatements = [] } = useQuery({
+    queryKey: ['recoveries-statements'],
+    queryFn: () => recoveriesApi.getStatements(),
   });
 
   const millContacts = useMemo(
@@ -302,6 +320,7 @@ export const RecoveriesPage: React.FC = () => {
         buyer_contact_id: selectedPartyForFollowUp.buyer_contact_id || undefined,
         buyer_id: selectedPartyForFollowUp.buyer_id || undefined,
         party_name: selectedPartyForFollowUp.company_name,
+        seller_name: selectedMillFilter !== 'ALL' ? selectedMillFilter : undefined,
         next_follow_up_date: followUpDate,
         follow_up_notes: followUpNotes,
       });
@@ -312,6 +331,7 @@ export const RecoveriesPage: React.FC = () => {
       setFollowUpNotes('');
       queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-followups'] });
     } catch (err: any) {
       toast.error('ફોલો-અપ સેવ કરવામાં ભૂલ આવી.');
     } finally {
@@ -350,6 +370,77 @@ export const RecoveriesPage: React.FC = () => {
     window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
+  // Admin-only Clear Follow-up
+  const handleClearFollowUp = async (params: {
+    followup_id?: number;
+    buyer_contact_id?: number | null;
+    buyer_id?: number | null;
+    party_name?: string;
+  }) => {
+    if (!isAdmin) {
+      toast.error('ફક્ત એડમિન જ ફોલો-અપ દૂર કરી શકે છે (Only Admin can remove follow-up).');
+      return;
+    }
+    try {
+      await recoveriesApi.clearFollowUp({
+        followup_id: params.followup_id,
+        buyer_contact_id: params.buyer_contact_id || undefined,
+        buyer_id: params.buyer_id || undefined,
+        party_name: params.party_name,
+      });
+      toast.success('ફોલો-અપ એડમિન દ્વારા દૂર કરવામાં આવ્યું (Follow-up removed).');
+      setSelectedPartyForFollowUp(null);
+      queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-followups'] });
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'ફોલો-અપ દૂર કરવામાં ભૂલ આવી.');
+    }
+  };
+
+  // Delete / Rollback Old Company PDF (Follow-ups stay preserved!)
+  const handleDeleteStatement = async (stmtId: number, filename: string) => {
+    if (!window.confirm(`શું તમે '${filename}' PDF સ્ટેટમેન્ટ અને તેના જૂના બિલ ડિલીટ કરવા માંગો છો?\n\nનોંધ: ગ્રાહકોના સેવ કરેલ ફોલો-અપ / કેલેન્ડર તારીખ સુરક્ષિત રહેશે (Follow-up entries will be kept).`)) {
+      return;
+    }
+    try {
+      const res = await recoveriesApi.rollbackStatement(stmtId);
+      toast.success(res.message || 'જૂનું PDF ડિલીટ થઈ ગયું. હવે તમે નવું લેટેસ્ટ PDF અપલોડ કરી શકો છો.');
+      queryClient.invalidateQueries({ queryKey: ['recoveries-statements'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-mill-filters'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-followups'] });
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'PDF ડિલીટ કરવામાં ભૂલ આવી.');
+    }
+  };
+
+  // Clear Old Bills for a Company (Keep ONLY Follow-up entries!)
+  const handleClearCompanyBills = async (sellerName: string, companyContactId?: number | null) => {
+    if (!window.confirm(`શું તમે '${sellerName}' ના જૂના બિલ ડિલીટ કરવા માંગો છો?\n\nફક્ત જે ગ્રાહકોએ પેમેન્ટ માટે ફોલો-અપ તારીખ આપી છે તે જ એન્ટ્રીઓ અહીં રહેશે, બાકીની બધી જૂની એન્ટ્રીઓ દૂર થઈ જશે.`)) {
+      return;
+    }
+    try {
+      const res = await recoveriesApi.clearCompanyBills({
+        seller_name: sellerName,
+        company_contact_id: companyContactId || undefined,
+      });
+      toast.success(res.message);
+      if (res.kept_count === 0) {
+        setSelectedMillFilter('ALL');
+      }
+      queryClient.invalidateQueries({ queryKey: ['recoveries-mill-filters'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-followups'] });
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'જૂના બિલ ડિલીટ કરવામાં ભૂલ આવી.');
+    }
+  };
+
   // PDF Extraction Handler
   const handleUploadPDF = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -368,12 +459,12 @@ export const RecoveriesPage: React.FC = () => {
         formData.append('ocr_text', uploadOcrText.trim());
       }
       if (uploadSellerId) {
-        formData.append('seller_id', uploadSellerId);
         formData.append('company_contact_id', uploadSellerId);
       }
 
       const res = await recoveriesApi.uploadStatement(formData);
       setExtractedResult(res);
+      queryClient.invalidateQueries({ queryKey: ['recoveries-statements'] });
       toast.success(`સ્ટેટમેન્ટ સફળતાપૂર્વક વંચાઈ ગયું! ${res.records_count} બિલ રેકોર્ડ્સ મળ્યા.`);
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'સ્ટેટમેન્ટ વાંચવામાં ભૂલ આવી.');
@@ -390,7 +481,7 @@ export const RecoveriesPage: React.FC = () => {
       const res = await recoveriesApi.saveVerifiedRecords(extractedResult.statement_id, {
         records: extractedResult.records,
         target: 'RECOVERIES',
-        seller_id: uploadSellerId || extractedResult.seller_id,
+        company_contact_id: uploadSellerId || extractedResult.company_contact_id || undefined,
       });
       toast.success(res.message || 'રેકોર્ડ્સ સફળતાપૂર્વક આયાત થઈ ગયા!');
       const importedMillName = extractedResult.seller_name;
@@ -400,10 +491,12 @@ export const RecoveriesPage: React.FC = () => {
         setSelectedMillFilter(importedMillName);
       }
       setActiveTab('party_summary');
+      queryClient.invalidateQueries({ queryKey: ['recoveries-statements'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-mill-filters'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
       queryClient.invalidateQueries({ queryKey: ['recoveries-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-followups'] });
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'ડેટા સેવ કરવામાં ભૂલ આવી.');
     } finally {
@@ -633,6 +726,21 @@ export const RecoveriesPage: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setActiveTab('followups')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === 'followups'
+              ? 'bg-[#0B3B24] text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+          }`}
+        >
+          <Calendar size={15} />
+          <span>ફોલો-અપ કેલેન્ડર (Follow-up Calendar)</span>
+          <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500 text-white font-mono">
+            {followUps.length}
+          </span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('upload')}
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
             activeTab === 'upload'
@@ -709,13 +817,27 @@ export const RecoveriesPage: React.FC = () => {
                     ))}
                   </select>
                   {selectedMillFilter !== 'ALL' && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMillFilter('ALL')}
-                      className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold hover:bg-rose-100 shrink-0 cursor-pointer"
-                    >
-                      Show All
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const matchedMill = millFilters.find((m) => m.seller_name === selectedMillFilter);
+                          handleClearCompanyBills(selectedMillFilter, matchedMill?.company_contact_id);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 shrink-0 cursor-pointer inline-flex items-center gap-1 shadow-2xs"
+                        title="Delete old bills for this company and keep only scheduled follow-up entries"
+                      >
+                        <Trash2 size={12} />
+                        <span>Delete Old Data (Keep Follow-ups)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMillFilter('ALL')}
+                        className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold hover:bg-rose-100 shrink-0 cursor-pointer"
+                      >
+                        Show All
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -1425,11 +1547,164 @@ export const RecoveriesPage: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* Uploaded Company PDFs History (Delete Old PDF & Upload New PDF) */}
+          <div className="pt-4 border-t border-slate-200 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <FileText size={16} className="text-[#0B3B24]" />
+                  <span>કંપનીવાર અપલોડ કરેલ PDF સ્ટેટમેન્ટ (Uploaded Company PDFs)</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  જૂનું PDF ડિલીટ કરીને નવું લેટેસ્ટ PDF અપલોડ કરી શકો છો — ગ્રાહકોના ફોલો-અપ / કેલેન્ડર તારીખ સુરક્ષિત રહેશે.
+                </p>
+              </div>
+            </div>
+
+            {uploadedStatements.filter((s: any) => s.status !== 'ROLLED_BACK').length === 0 ? (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500 text-center">
+                હજુ સુધી કોઈ PDF સ્ટેટમેન્ટ અપલોડ થયેલ નથી.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 px-3">કંપની / મિલ (Company)</th>
+                      <th className="py-2 px-3">ફાઇલ નામ (PDF)</th>
+                      <th className="py-2 px-3">અપલોડ તારીખ</th>
+                      <th className="py-2 px-3 text-center">બિલ સંખ્યા</th>
+                      <th className="py-2 px-3 text-center">સ્થિતિ</th>
+                      <th className="py-2 px-3 text-right">એક્શન (Delete Old PDF)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {uploadedStatements
+                      .filter((s: any) => s.status !== 'ROLLED_BACK')
+                      .map((stmt: any) => (
+                        <tr key={stmt.id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-bold text-slate-900">
+                            {stmt.company_name || 'Mill Partner'}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-700">{stmt.filename}</td>
+                          <td className="py-2.5 px-3 text-slate-500">
+                            {stmt.uploaded_at ? new Date(stmt.uploaded_at).toLocaleDateString('en-IN') : stmt.report_date}
+                          </td>
+                          <td className="py-2.5 px-3 text-center font-bold text-slate-800">
+                            {stmt.recovery_count ?? stmt.summary?.records_count ?? 0}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              {stmt.status}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteStatement(stmt.id, stmt.filename)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold cursor-pointer"
+                            >
+                              <Trash2 size={12} />
+                              <span>Delete Old PDF</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {/* ======================================================== */}
-      {/* MODAL: Record Payment / Balance Update                     */}
+      {/* TAB 4: Persistent Follow-up Calendar Schedule             */}
+      {/* ======================================================== */}
+      {activeTab === 'followups' && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Calendar size={18} className="text-[#0B3B24]" />
+                <span>ફોલો-અપ કેલેન્ડર (Persistent Payment Follow-up Schedule)</span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                ગ્રાહકે આપેલી પેમેન્ટની તારીખો અહીં કાયમી સુરક્ષિત રહે છે — જૂનું PDF ડિલીટ કરવાથી પણ આ તારીખો દૂર થતી નથી (ફક્ત Admin જ દૂર કરી શકે).
+              </p>
+            </div>
+          </div>
+
+          {followUps.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500">
+              હજુ કોઈ ફોલો-અપ તારીખ સેટ કરેલ નથી. Company Balances ટેબમાંથી કોઈ પણ પાર્ટી માટે કેલેન્ડર તારીખ સેવ કરો.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3">ફોલો-અપ તારીખ (Date)</th>
+                    <th className="py-2.5 px-3">પાર્ટીનું નામ (Buyer)</th>
+                    <th className="py-2.5 px-3">કંપની / મિલ</th>
+                    <th className="py-2.5 px-3">મોબાઈલ</th>
+                    <th className="py-2.5 px-3">નોંધ / વાયદો (Promise Remarks)</th>
+                    <th className="py-2.5 px-3 text-right">એક્શન</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {followUps.map((fu) => (
+                    <tr
+                      key={fu.id}
+                      className={cn(
+                        'transition-colors',
+                        fu.is_due ? 'bg-rose-50/70 hover:bg-rose-50' : 'bg-emerald-50/30 hover:bg-slate-50'
+                      )}
+                    >
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono font-bold text-[11px] border',
+                            fu.is_due
+                              ? 'bg-rose-100 text-rose-800 border-rose-300'
+                              : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                          )}
+                        >
+                          <Calendar size={12} />
+                          {fu.next_follow_up_date}
+                          {fu.is_due ? ' (DUE)' : ` (${fu.days_until}d)`}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-bold text-slate-900">
+                        {fu.party_name} {fu.city ? `(${fu.city})` : ''}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-600">{fu.seller_name || 'All Companies'}</td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700">{fu.phone || '-'}</td>
+                      <td className="py-2.5 px-3 text-slate-700">{fu.follow_up_notes || '-'}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        {isAdmin ? (
+                          <button
+                            type="button"
+                            onClick={() => handleClearFollowUp({ followup_id: fu.id })}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold cursor-pointer"
+                            title="Only Admin can delete follow-up"
+                          >
+                            <Trash2 size={12} />
+                            <span>Remove (Admin)</span>
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 font-semibold">Protected (Admin only)</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
       {/* ======================================================== */}
       {(selectedPartyForPayment || selectedRecordForPayment) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
@@ -1842,23 +2117,43 @@ export const RecoveriesPage: React.FC = () => {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setSelectedPartyForFollowUp(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-xl hover:bg-slate-200 cursor-pointer"
-                >
-                  રદ કરો (Cancel)
-                </button>
-                <button
-                  type="button"
-                  disabled={!followUpDate || isSavingFollowUp}
-                  onClick={handleSaveFollowUp}
-                  className="px-5 py-2 text-xs font-bold text-white bg-[#0B3B24] rounded-xl hover:bg-[#124b30] shadow-sm disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                >
-                  <Check size={14} />
-                  <span>{isSavingFollowUp ? 'સેવ થાય છે...' : 'સાચવો (Save Follow-up)'}</span>
-                </button>
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                <div>
+                  {isAdmin && selectedPartyForFollowUp.next_follow_up_date && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleClearFollowUp({
+                          buyer_contact_id: selectedPartyForFollowUp.buyer_contact_id,
+                          buyer_id: selectedPartyForFollowUp.buyer_id,
+                          party_name: selectedPartyForFollowUp.company_name,
+                        })
+                      }
+                      className="px-3 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl cursor-pointer flex items-center gap-1"
+                    >
+                      <Trash2 size={13} />
+                      <span>દૂર કરો (Admin Remove)</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPartyForFollowUp(null)}
+                    className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-xl hover:bg-slate-200 cursor-pointer"
+                  >
+                    રદ કરો (Cancel)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!followUpDate || isSavingFollowUp}
+                    onClick={handleSaveFollowUp}
+                    className="px-5 py-2 text-xs font-bold text-white bg-[#0B3B24] rounded-xl hover:bg-[#124b30] shadow-sm disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Check size={14} />
+                    <span>{isSavingFollowUp ? 'સેવ થાય છે...' : 'સાચવો (Save Follow-up)'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

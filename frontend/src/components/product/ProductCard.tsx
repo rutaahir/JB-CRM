@@ -97,7 +97,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
           <div className="flex items-center justify-between text-xs font-bold">
             <span className="text-slate-500 text-[11px]">વટાવ (Vatav):</span>
-            <span className="font-mono text-amber-800">{Number(product.vatav_percent || 0)}%</span>
+            <span className="font-mono text-amber-800">
+              {product.vatav_type === 'PER_BAG'
+                ? `₹${Number(product.vatav_percent || 0)}/Bag`
+                : `${Number(product.vatav_percent || 0)}%`}
+            </span>
           </div>
           <div className="pt-1 flex items-center justify-between gap-1 flex-wrap">
             <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">

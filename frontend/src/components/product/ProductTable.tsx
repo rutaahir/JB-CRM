@@ -100,7 +100,12 @@ export const ProductTable: React.FC<ProductTableProps> = ({
                           </div>
                         )}
                         <div className="text-[11px] font-semibold text-amber-800">
-                          વટાવ (Vatav): <span className="font-mono font-bold">{Number(p.vatav_percent || 0)}%</span>
+                          વટાવ (Vatav):{' '}
+                          <span className="font-mono font-bold">
+                            {p.vatav_type === 'PER_BAG'
+                              ? `₹${Number(p.vatav_percent || 0)}/Bag`
+                              : `${Number(p.vatav_percent || 0)}%`}
+                          </span>
                         </div>
                       </div>
                     </td>
@@ -119,8 +124,15 @@ export const ProductTable: React.FC<ProductTableProps> = ({
                           </span>
                         </div>
                         <div className="text-[10px] font-bold text-slate-600">
-                          કુલ કમિશન: <span className="font-mono font-black text-slate-900">₹{(Number(p.seller_commission_rate || 0) + Number(p.buyer_commission_rate || 0))}</span>
-                          <span className="text-[10px] text-slate-400 ml-1">/{p.commission_unit || 'BAG'}</span>
+                          કુલ કમિશન:{' '}
+                          <span className="font-mono font-black text-slate-900">
+                            {p.commission_unit === 'AMOUNT'
+                              ? `${Number(p.seller_commission_rate || 0) + Number(p.buyer_commission_rate || 0)}%`
+                              : `₹${Number(p.seller_commission_rate || 0) + Number(p.buyer_commission_rate || 0)}`}
+                          </span>
+                          <span className="text-[10px] text-slate-400 ml-1">
+                            {p.commission_unit === 'AMOUNT' ? '/ Amount' : `/${p.commission_unit || 'BAG'}`}
+                          </span>
                         </div>
                       </div>
                     </td>

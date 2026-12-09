@@ -116,6 +116,7 @@ export const PendingOrdersPage: React.FC = () => {
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
   const [liveCompanyFilter, setLiveCompanyFilter] = useState<string>('ALL');
   const [liveStatusFilter, setLiveStatusFilter] = useState<string>('ALL');
+  const [liveAgeFilter, setLiveAgeFilter] = useState<'ALL' | 'OVER_15' | 'NEW_LE_15'>('ALL');
   const [liveSearch, setLiveSearch] = useState<string>('');
 
   // Accordion expansion states
@@ -298,6 +299,12 @@ export const PendingOrdersPage: React.FC = () => {
 
       toast.success(res.data.message || 'ઓર્ડર સફળતાપૂર્વક CRM માં સેવ થયા!');
       setIsApproved(true);
+      const selectedMill = mills.find((m) => m.id.toString() === selectedMillId);
+      const compName = customCompanyName.trim() || selectedMill?.name || '';
+      if (compName) {
+        setLiveCompanyFilter(compName);
+      }
+      fetchLiveOrders();
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'Failed to approve and sync orders.');
     } finally {
@@ -360,9 +367,16 @@ export const PendingOrdersPage: React.FC = () => {
       const statusMatch =
         liveStatusFilter === 'ALL' || o.status?.toLowerCase() === liveStatusFilter.toLowerCase();
 
-      return searchMatch && companyMatch && statusMatch;
+      const days = Number(o.days_pending) || 0;
+      const isPending = Number(o.pending_quantity) > 0 && o.status !== 'Completed';
+      const ageMatch =
+        liveAgeFilter === 'ALL' ||
+        (liveAgeFilter === 'OVER_15' && days > 15 && isPending) ||
+        (liveAgeFilter === 'NEW_LE_15' && days <= 15 && isPending);
+
+      return searchMatch && companyMatch && statusMatch && ageMatch;
     });
-  }, [liveOrders, liveSearch, liveCompanyFilter, liveStatusFilter]);
+  }, [liveOrders, liveSearch, liveCompanyFilter, liveStatusFilter, liveAgeFilter]);
 
   // Group by Mill / Company ("કઈ મિલમાંથી સ્ટોક ડિલિવર થવાનો બાકી છે")
   const millGroups = useMemo<MillPendingGroup[]>(() => {
@@ -483,7 +497,7 @@ export const PendingOrdersPage: React.FC = () => {
       const d = Number(o.dispatch_quantity) || 0;
       pendingBags += p;
       dispatchBags += d;
-      if ((o.days_pending || 0) >= 7 && p > 0) {
+      if ((o.days_pending || 0) > 15 && p > 0) {
         criticalCount += 1;
       }
     });
@@ -1260,15 +1274,15 @@ export const PendingOrdersPage: React.FC = () => {
               <p className="text-[11px] text-slate-400 mt-0.5">ડિલિવરીની રાહમાં રહેલા પક્ષકારો</p>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-              <div className="flex items-center justify-between text-slate-500 text-xs mb-1 font-semibold">
-                <span>અતિ મહત્વના ઓર્ડર (&gt;7 Days)</span>
+            <div className="bg-white p-4 rounded-xl border border-rose-200 bg-rose-50/30 shadow-xs">
+              <div className="flex items-center justify-between text-rose-700 text-xs mb-1 font-semibold">
+                <span>15+ દિવસ જૂના ઓર્ડર (&gt;15 Days)</span>
                 <AlertTriangle size={16} className="text-rose-600" />
               </div>
               <p className="text-2xl font-black text-rose-700">
-                {liveKpis.criticalOrdersCount}{' ताત્કાલિક'}
+                {liveKpis.criticalOrdersCount} તાત્કાલિક
               </p>
-              <p className="text-[11px] text-rose-600/80 mt-0.5">7 દિવસથી વધુ જૂના પેન્ડિંગ ઓર્ડર</p>
+              <p className="text-[11px] text-rose-600/80 mt-0.5">15 દિવસથી વધુ જૂના પેન્ડિંગ ઓર્ડર (Red)</p>
             </div>
           </div>
 
@@ -1346,6 +1360,41 @@ export const PendingOrdersPage: React.FC = () => {
                   )}
                 </select>
 
+                {/* Age Highlight Filter Pills (>15 Days Red vs New <=15 Days Green) */}
+                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setLiveAgeFilter('ALL')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      liveAgeFilter === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLiveAgeFilter('OVER_15')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      liveAgeFilter === 'OVER_15'
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'text-rose-700 hover:bg-rose-50'
+                    }`}
+                  >
+                    15+ Days (Red)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLiveAgeFilter('NEW_LE_15')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      liveAgeFilter === 'NEW_LE_15'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'text-emerald-700 hover:bg-emerald-50'
+                    }`}
+                  >
+                    New ≤15d (Green)
+                  </button>
+                </div>
+
                 <button
                   onClick={fetchLiveOrders}
                   className="p-1.5 text-slate-500 hover:text-slate-800 border rounded-xl hover:bg-slate-50 cursor-pointer"
@@ -1409,9 +1458,13 @@ export const PendingOrdersPage: React.FC = () => {
                                     {mg.company_code}
                                   </span>
                                 )}
-                                {mg.max_days_pending >= 7 && (
-                                  <span className="text-[10px] font-bold px-2 py-0.5 bg-rose-100 text-rose-800 rounded-full flex items-center gap-1">
-                                    <AlertTriangle size={11} /> {mg.max_days_pending} દિવસ પેન્ડિંગ
+                                {mg.max_days_pending > 15 ? (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 bg-rose-100 text-rose-800 border border-rose-200 rounded-full flex items-center gap-1">
+                                    <AlertTriangle size={11} /> {mg.max_days_pending} દિવસ (15+ Red)
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full">
+                                    New ({mg.max_days_pending}d)
                                   </span>
                                 )}
                               </div>
@@ -1504,8 +1557,21 @@ export const PendingOrdersPage: React.FC = () => {
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
-                                {mg.orders.map((o) => (
-                                  <tr key={o.id} className="hover:bg-slate-50/70">
+                                {mg.orders.map((o) => {
+                                  const days = Number(o.days_pending) || 0;
+                                  const isOver15 = days > 15 && Number(o.pending_quantity) > 0 && o.status !== 'Completed';
+                                  const isNew = !isOver15 && Number(o.pending_quantity) > 0 && o.status !== 'Completed';
+                                  return (
+                                  <tr
+                                    key={o.id}
+                                    className={
+                                      isOver15
+                                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border-l-4 border-l-rose-500'
+                                        : isNew
+                                        ? 'bg-emerald-50/70 hover:bg-emerald-100/60 border-l-4 border-l-emerald-500'
+                                        : 'hover:bg-slate-50/70'
+                                    }
+                                  >
                                     <td className="py-2 px-2.5 font-mono text-slate-600">
                                       {o.order_date}
                                     </td>
@@ -1528,8 +1594,14 @@ export const PendingOrdersPage: React.FC = () => {
                                       {Number(o.pending_quantity).toLocaleString()} BAG
                                     </td>
                                     <td className="py-2 px-2.5 text-center">
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
-                                        {o.days_pending || 0}d
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                          (Number(o.days_pending) || 0) > 15
+                                            ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                            : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                        }`}
+                                      >
+                                        {o.days_pending || 0}d {(Number(o.days_pending) || 0) > 15 ? '(15+)' : '(New)'}
                                       </span>
                                     </td>
                                     <td className="py-2 px-2.5 text-center">
@@ -1546,7 +1618,8 @@ export const PendingOrdersPage: React.FC = () => {
                                       </span>
                                     </td>
                                   </tr>
-                                ))}
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>
@@ -1700,8 +1773,21 @@ export const PendingOrdersPage: React.FC = () => {
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
-                                {vg.orders.map((o) => (
-                                  <tr key={o.id} className="hover:bg-slate-50/70">
+                                {vg.orders.map((o) => {
+                                  const days = Number(o.days_pending) || 0;
+                                  const isOver15 = days > 15 && Number(o.pending_quantity) > 0 && o.status !== 'Completed';
+                                  const isNew = !isOver15 && Number(o.pending_quantity) > 0 && o.status !== 'Completed';
+                                  return (
+                                  <tr
+                                    key={o.id}
+                                    className={
+                                      isOver15
+                                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border-l-4 border-l-rose-500'
+                                        : isNew
+                                        ? 'bg-emerald-50/70 hover:bg-emerald-100/60 border-l-4 border-l-emerald-500'
+                                        : 'hover:bg-slate-50/70'
+                                    }
+                                  >
                                     <td className="py-2 px-2.5 font-mono text-slate-600">
                                       {o.order_date}
                                     </td>
@@ -1721,8 +1807,14 @@ export const PendingOrdersPage: React.FC = () => {
                                       {Number(o.pending_quantity).toLocaleString()} BAG
                                     </td>
                                     <td className="py-2 px-2.5 text-center">
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
-                                        {o.days_pending || 0}d
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                          (Number(o.days_pending) || 0) > 15
+                                            ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                            : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                        }`}
+                                      >
+                                        {o.days_pending || 0}d {(Number(o.days_pending) || 0) > 15 ? '(15+)' : '(New)'}
                                       </span>
                                     </td>
                                     <td className="py-2 px-2.5 text-center">
@@ -1739,7 +1831,8 @@ export const PendingOrdersPage: React.FC = () => {
                                       </span>
                                     </td>
                                   </tr>
-                                ))}
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>
@@ -1786,8 +1879,21 @@ export const PendingOrdersPage: React.FC = () => {
                         </td>
                       </tr>
                     ) : (
-                      filteredLiveOrders.map((o) => (
-                        <tr key={o.id} className="hover:bg-slate-50/70">
+                      filteredLiveOrders.map((o) => {
+                        const days = Number(o.days_pending) || 0;
+                        const isOver15 = days > 15 && Number(o.pending_quantity) > 0 && o.status !== 'Completed';
+                        const isNew = !isOver15 && Number(o.pending_quantity) > 0 && o.status !== 'Completed';
+                        return (
+                        <tr
+                          key={o.id}
+                          className={
+                            isOver15
+                              ? 'bg-rose-50/90 hover:bg-rose-100/70 border-l-4 border-l-rose-500'
+                              : isNew
+                              ? 'bg-emerald-50/70 hover:bg-emerald-100/60 border-l-4 border-l-emerald-500'
+                              : 'hover:bg-slate-50/70'
+                          }
+                        >
                           <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
                             {o.order_date}
                           </td>
@@ -1818,8 +1924,14 @@ export const PendingOrdersPage: React.FC = () => {
                             {Number(o.pending_quantity).toLocaleString()}
                           </td>
                           <td className="py-2.5 px-3 text-center">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
-                              {o.days_pending || 0}d
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                (Number(o.days_pending) || 0) > 15
+                                  ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                  : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              }`}
+                            >
+                              {o.days_pending || 0}d {(Number(o.days_pending) || 0) > 15 ? '(15+)' : '(New)'}
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-center">
@@ -1876,7 +1988,8 @@ export const PendingOrdersPage: React.FC = () => {
                             </div>
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>

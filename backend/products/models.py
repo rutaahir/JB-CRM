@@ -22,6 +22,15 @@ class Product(models.Model):
         ('MAN', 'Man (મણ / 20kg)'),
     ]
 
+    COMMISSION_UNIT_CHOICES = PACKING_UNIT_CHOICES + [
+        ('AMOUNT', 'Per Amount (રકમ દીઠ / %)'),
+    ]
+
+    VATAV_TYPE_CHOICES = [
+        ('PERCENT', '% Percentage'),
+        ('PER_BAG', '₹ / Bag (બોરી દીઠ)'),
+    ]
+
     DEFAULT_UNITS = ['BAG', 'MAN', 'TON', 'QUINTAL', 'KG']
 
     category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, blank=True, related_name='products', verbose_name="Category")
@@ -36,7 +45,8 @@ class Product(models.Model):
     xfactory_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name="Ex-Factory Rate / મીલ રેટ (₹)")
     for_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name="F.O.R. Rate / પહોંચ રેટ (₹)")
     price_unit = models.CharField(max_length=20, default='BAG', verbose_name="Price Unit (BAG, મણ, etc.)")
-    vatav_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0.00'), verbose_name="Vatav (%)")
+    vatav_type = models.CharField(max_length=20, choices=VATAV_TYPE_CHOICES, default='PERCENT', verbose_name="Vatav Type (% or ₹/Bag)")
+    vatav_percent = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('0.00'), verbose_name="Vatav Value (% or ₹/Bag)")
 
     # Packaging and Quantity configurations
     packing_size = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('50.00'), verbose_name="Packing Size (e.g. 20, 50)")
@@ -49,7 +59,7 @@ class Product(models.Model):
     # Middleman Brokerage / Commission Rates (Seller & Buyer)
     seller_commission_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name="Seller Commission Rate (₹)")
     buyer_commission_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name="Buyer Commission Rate (₹)")
-    commission_unit = models.CharField(max_length=20, default='BAG', choices=PACKING_UNIT_CHOICES, verbose_name="Commission Unit (BAG, MAN, etc.)")
+    commission_unit = models.CharField(max_length=20, default='BAG', choices=COMMISSION_UNIT_CHOICES, verbose_name="Commission Unit (BAG, MAN, AMOUNT, etc.)")
 
     is_active = models.BooleanField(default=True, verbose_name="Status Active")
     created_at = models.DateTimeField(auto_now_add=True)

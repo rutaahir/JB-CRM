@@ -30,6 +30,7 @@ class ProductSerializer(serializers.ModelSerializer):
             'xfactory_rate',
             'for_rate',
             'price_unit',
+            'vatav_type',
             'vatav_percent',
             'packing_size',
             'packing_unit',

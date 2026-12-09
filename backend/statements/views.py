@@ -13,7 +13,7 @@ from buyers.models import Buyer
 from products.models import Product, Category
 from contacts.models import Contact
 from deals.models import Deal, PendingOrder
-from recoveries.models import RecoveryRecord, PaymentReceipt
+from recoveries.models import RecoveryRecord, PaymentReceipt, PartyFollowUp
 from .pending_order_parser import extract_and_compare_pending_orders, match_contact
 
 
@@ -144,22 +144,21 @@ class UploadAndExtractStatementView(views.APIView):
             stmt_type = result.get('statement_type', 'GENERAL')
             statement.statement_type = stmt_type
 
-            # Check if company detected in PDF
+            # Check if company detected in PDF (only override if user didn't explicitly select a company)
             detected_company_name = result.get('detected_company', '').strip()
-            if detected_company_name:
+            if detected_company_name and not company_contact:
                 statement.company_name = detected_company_name
-                if not company_contact:
-                    matched_comp = Contact.objects.filter(party_type='COMPANY_MILL', name__iexact=detected_company_name).first()
-                    if not matched_comp:
-                        for c in Contact.objects.filter(party_type='COMPANY_MILL'):
-                            if c.name.lower() in detected_company_name.lower() or detected_company_name.lower() in c.name.lower():
-                                matched_comp = c
-                                break
-                    if matched_comp:
-                        company_contact = matched_comp
-                        statement.company_contact = company_contact
+                matched_comp = Contact.objects.filter(party_type='COMPANY_MILL', name__iexact=detected_company_name).first()
+                if not matched_comp:
+                    for c in Contact.objects.filter(party_type='COMPANY_MILL'):
+                        if c.name.lower() in detected_company_name.lower() or detected_company_name.lower() in c.name.lower():
+                            matched_comp = c
+                            break
+                if matched_comp:
+                    company_contact = matched_comp
+                    statement.company_contact = company_contact
 
-            if detected_company_name and not seller:
+            if detected_company_name and not seller and not company_contact:
                 matched_seller = Seller.objects.filter(company_name__iexact=detected_company_name).first()
                 if not matched_seller:
                     for s in Seller.objects.all():
@@ -227,7 +226,8 @@ class UploadAndExtractStatementView(views.APIView):
                 'is_duplicate': is_duplicate,
                 'duplicate_notice': duplicate_msg,
                 'seller_id': seller.id if seller else None,
-                'seller_name': seller.company_name if seller else detected_company_name,
+                'company_contact_id': company_contact.id if company_contact else None,
+                'seller_name': company_contact.name if company_contact else (seller.company_name if seller else detected_company_name),
                 'detected_company': detected_company_name,
                 'statement_type': stmt_type,
                 'columns': result.get('columns', []),
@@ -281,7 +281,7 @@ class SaveVerifiedRecordsView(views.APIView):
         if not company_contact and target_seller_id:
             company_contact = Contact.objects.filter(id=target_seller_id, party_type='COMPANY_MILL').first()
 
-        seller_name = seller.company_name if seller else (company_contact.name if company_contact else (statement.seller_name or statement.company_name or 'Jalaram Mill Partner'))
+        seller_name = company_contact.name if company_contact else (seller.company_name if seller else (statement.seller_name or statement.company_name or 'Jalaram Mill Partner'))
 
         # Auto-create fallback category
         default_cat, _ = Category.objects.get_or_create(name='Cattle Feed / પશુ આહાર')
@@ -442,6 +442,15 @@ class SaveVerifiedRecordsView(views.APIView):
                     else:
                         rec_status = 'PENDING'
 
+                    # Preserve any persistent PartyFollowUp date & notes across PDF replacements
+                    active_fu = None
+                    if contact_obj:
+                        active_fu = PartyFollowUp.objects.filter(is_active=True, buyer_contact=contact_obj).first()
+                    if not active_fu and buyer_obj:
+                        active_fu = PartyFollowUp.objects.filter(is_active=True, buyer=buyer_obj).first()
+                    if not active_fu and b_name:
+                        active_fu = PartyFollowUp.objects.filter(is_active=True, party_name__iexact=b_name).first()
+
                     rec_obj = RecoveryRecord.objects.create(
                         statement=statement,
                         seller=seller,
@@ -459,7 +468,9 @@ class SaveVerifiedRecordsView(views.APIView):
                         billed_amount=billed_amt,
                         balance_amount=amount,
                         status=rec_status,
-                        notes=item_desc
+                        notes=item_desc,
+                        next_follow_up_date=active_fu.next_follow_up_date if active_fu else None,
+                        follow_up_notes=active_fu.follow_up_notes if active_fu else '',
                     )
 
                     if paid_amt > 0:
@@ -488,8 +499,9 @@ class SaveVerifiedRecordsView(views.APIView):
 
 class RollbackStatementView(views.APIView):
     """
-    1-Click Rollback: Deletes all Deals and Recovery Bills imported from this statement,
-    and marks the statement status as ROLLED_BACK.
+    1-Click Rollback: Deletes Recovery Bills imported from this statement EXCEPT
+    records/parties that have a scheduled follow-up payment date, and marks
+    the statement status as ROLLED_BACK.
     """
     permission_classes = [permissions.IsAuthenticated]
 
@@ -501,16 +513,43 @@ class RollbackStatementView(views.APIView):
 
         with transaction.atomic():
             deals_deleted = statement.deals.all().delete()[0]
-            recoveries_deleted = statement.recovery_records.all().delete()[0]
+
+            # Keep recovery records that have a scheduled follow-up date (or active PartyFollowUp)
+            active_fu_contact_ids = set(
+                PartyFollowUp.objects.filter(is_active=True, buyer_contact_id__isnull=False)
+                .values_list('buyer_contact_id', flat=True)
+            )
+            active_fu_names = {
+                n.strip().lower()
+                for n in PartyFollowUp.objects.filter(is_active=True).values_list('party_name', flat=True)
+                if n
+            }
+
+            recoveries_deleted = 0
+            kept_followups = 0
+            for rec in statement.recovery_records.all():
+                has_followup = bool(
+                    rec.next_follow_up_date
+                    or (rec.buyer_contact_id and rec.buyer_contact_id in active_fu_contact_ids)
+                    or (rec.buyer_name and rec.buyer_name.strip().lower() in active_fu_names)
+                )
+                if has_followup:
+                    rec.statement = None
+                    rec.save(update_fields=['statement'])
+                    kept_followups += 1
+                else:
+                    rec.delete()
+                    recoveries_deleted += 1
 
             statement.status = UploadedStatement.STATUS_ROLLED_BACK
             statement.save()
 
         return Response({
             'success': True,
-            'message': f"Statement #{statement.id} '{statement.filename}' rolled back successfully. Removed {deals_deleted} Deals and {recoveries_deleted} Recovery Bills.",
+            'message': f"Statement '{statement.filename}' removed. Deleted {recoveries_deleted} old bills; kept {kept_followups} follow-up entries.",
             'deals_deleted': deals_deleted,
-            'recoveries_deleted': recoveries_deleted
+            'recoveries_deleted': recoveries_deleted,
+            'kept_followups': kept_followups,
         })
 
 
@@ -561,16 +600,25 @@ class StatementListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        statements = UploadedStatement.objects.all()[:50]
+        statements = UploadedStatement.objects.all()
+        company_contact_id = request.query_params.get('company_contact_id')
+        exclude_type = request.query_params.get('exclude_type')
+        if company_contact_id:
+            statements = statements.filter(company_contact_id=company_contact_id)
+        if exclude_type:
+            statements = statements.exclude(statement_type=exclude_type)
+        statements = statements[:50]
         data = [{
             'id': s.id,
             'filename': s.filename,
             'file_size': s.file_size,
             'file_hash': s.file_hash,
             'statement_type': s.statement_type,
+            'company_contact_id': s.company_contact_id,
             'company_name': s.company_name or (s.company_contact.name if s.company_contact else s.seller_name),
             'report_date': s.report_date.strftime('%Y-%m-%d') if hasattr(s.report_date, 'strftime') else str(s.report_date),
             'status': s.status,
+            'recovery_count': s.recovery_records.count(),
             'uploaded_at': s.uploaded_at,
             'summary': s.summary
         } for s in statements]
