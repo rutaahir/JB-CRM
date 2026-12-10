@@ -110,7 +110,7 @@ export const leadsApi = {
   exportExcel: (params?: any) => {
     const token = localStorage.getItem('token');
     const query = new URLSearchParams(params || {}).toString();
-    const url = `/api/leads/export_excel/?${query}`;
+    const url = `/crm/api/leads/export_excel/?${query}`;
     
     // Trigger download
     const link = document.createElement('a');

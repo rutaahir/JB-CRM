@@ -63,7 +63,7 @@ export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
+        <BrowserRouter basename="/crm">
           <Routes>
             {/* Public Login Route */}
             <Route path="/login" element={<LoginPage />} />

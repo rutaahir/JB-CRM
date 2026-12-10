@@ -4,6 +4,7 @@ import { fileURLToPath, URL } from 'node:url'
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: '/crm/',
   plugins: [react()],
   resolve: {
     alias: {
@@ -13,6 +14,16 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      '/crm/api': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/crm/, ''),
+      },
+      '/crm/media': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/crm/, ''),
+      },
       '/api': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,

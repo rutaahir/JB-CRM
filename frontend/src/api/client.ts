@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { toast } from 'sonner';
 
-const rawApiUrl = (import.meta.env.VITE_API_URL || '/api').trim().replace(/\/+$/, '');
+const rawApiUrl = (import.meta.env.VITE_API_URL || '/crm/api').trim().replace(/\/+$/, '');
 const API_BASE_URL = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`;
 
 export const apiClient = axios.create({
@@ -53,8 +53,8 @@ apiClient.interceptors.response.use(
       });
 
       // Redirect to login if not already there
-      if (!window.location.pathname.startsWith('/login')) {
-        window.location.href = `/login?disabled=1&message=${encodeURIComponent(message)}`;
+      if (!window.location.pathname.startsWith('/crm/login')) {
+        window.location.href = `/crm/login?disabled=1&message=${encodeURIComponent(message)}`;
       }
 
       return Promise.reject(error);
@@ -94,7 +94,7 @@ apiClient.interceptors.response.use(
             localStorage.removeItem('jb_refresh_token');
             localStorage.removeItem('jb_user');
             toast.error(message, { duration: 8000, id: 'account_disabled_toast' });
-            window.location.href = `/login?disabled=1&message=${encodeURIComponent(message)}`;
+            window.location.href = `/crm/login?disabled=1&message=${encodeURIComponent(message)}`;
             return Promise.reject(refreshErr);
           }
 
@@ -102,8 +102,8 @@ apiClient.interceptors.response.use(
           localStorage.removeItem('jb_access_token');
           localStorage.removeItem('jb_refresh_token');
           localStorage.removeItem('jb_user');
-          if (!window.location.pathname.startsWith('/login')) {
-            window.location.href = '/login?expired=1';
+          if (!window.location.pathname.startsWith('/crm/login')) {
+            window.location.href = '/crm/login?expired=1';
           }
           return Promise.reject(refreshErr);
         }
@@ -111,8 +111,8 @@ apiClient.interceptors.response.use(
         localStorage.removeItem('jb_access_token');
         localStorage.removeItem('jb_refresh_token');
         localStorage.removeItem('jb_user');
-        if (!window.location.pathname.startsWith('/login')) {
-          window.location.href = '/login';
+        if (!window.location.pathname.startsWith('/crm/login')) {
+          window.location.href = '/crm/login';
         }
       }
     }

@@ -2136,7 +2136,7 @@ export const DealsPage: React.FC = () => {
 
             <div className="p-3 bg-slate-100 border-t border-slate-200 flex items-center justify-between">
               <a
-                href="/products"
+                href="/crm/products"
                 target="_blank"
                 rel="noreferrer"
                 className="text-xs font-bold text-[#1b4332] hover:underline flex items-center gap-1"

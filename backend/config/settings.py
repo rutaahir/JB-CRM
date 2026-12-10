@@ -8,12 +8,26 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = config('SECRET_KEY', default='django-insecure-jalaram-brokers-key-fallback')
 DEBUG = config('DEBUG', default=True, cast=bool)
 
-raw_allowed_hosts = config('ALLOWED_HOSTS', default='localhost,127.0.0.1,testserver', cast=Csv())
+raw_allowed_hosts = config(
+    'ALLOWED_HOSTS',
+    default='jalarambroker.com,www.jalarambroker.com,localhost,127.0.0.1,testserver',
+    cast=Csv()
+)
 ALLOWED_HOSTS = list(raw_allowed_hosts)
 RENDER_EXTERNAL_HOSTNAME = config('RENDER_EXTERNAL_HOSTNAME', default=None)
 if RENDER_EXTERNAL_HOSTNAME:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 ALLOWED_HOSTS.extend(['.onrender.com', '*'])
+
+CSRF_TRUSTED_ORIGINS = config(
+    'CSRF_TRUSTED_ORIGINS',
+    default='https://jalarambroker.com,https://www.jalarambroker.com',
+    cast=Csv()
+)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+FORCE_SCRIPT_NAME = config('FORCE_SCRIPT_NAME', default='/crm')
+SESSION_COOKIE_NAME = 'crm_sessionid'
+CSRF_COOKIE_NAME = 'crm_csrftoken'
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -109,18 +123,18 @@ TIME_ZONE = 'Asia/Kolkata'
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = '/static/'
+STATIC_URL = '/crm/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-MEDIA_URL = '/media/'
+MEDIA_URL = '/crm/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 CORS_ALLOWED_ORIGINS = config(
     'CORS_ALLOWED_ORIGINS',
-    default='http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000',
+    default='https://jalarambroker.com,https://www.jalarambroker.com,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000',
     cast=Csv()
 )
 CORS_ALLOWED_ORIGIN_REGEXES = [

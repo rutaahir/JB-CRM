@@ -96,7 +96,7 @@ export const dealsApi = {
     }
     const token = localStorage.getItem('access_token');
     // Direct link trigger or fetch with auth header
-    const url = `/api/deals/export_excel/?${query.toString()}`;
+    const url = `/crm/api/deals/export_excel/?${query.toString()}`;
     window.open(url, '_blank');
   },
 

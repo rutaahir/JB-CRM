@@ -163,7 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setToken(null);
       setUser(null);
       toast.info('You have been signed out.');
-      window.location.href = '/login';
+      window.location.href = '/crm/login';
     }
   };
 

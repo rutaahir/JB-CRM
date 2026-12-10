@@ -1,0 +1,21 @@
+[Unit]
+Description=Jalaram Brokers CRM Gunicorn Daemon
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/JB-CRM/backend
+EnvironmentFile=/var/www/JB-CRM/backend/.env
+ExecStart=/var/www/JB-CRM/backend/venv/bin/gunicorn \
+    --access-logfile - \
+    --workers 3 \
+    --bind unix:/run/jalaramcrm/gunicorn.sock \
+    config.wsgi:application
+RuntimeDirectory=jalaramcrm
+RuntimeDirectoryMode=0755
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
