@@ -654,7 +654,7 @@ export const PendingOrdersPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto pb-12">
+    <div className="w-full space-y-5 pb-12">
       {/* ======================================================== */}
       {/* Header Banner */}
       {/* ======================================================== */}

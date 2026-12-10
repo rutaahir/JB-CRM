@@ -34,10 +34,15 @@ export const AppLayout: React.FC = () => {
         {/* Top Navbar: Perfectly aligned, zero overlap */}
         <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
 
-        {/* Main Content: Generous whitespace and optimal space utilization */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-7 pb-20 md:pb-8 w-full max-w-[1700px]">
+        {/* Main Content: Full-width responsive layout */}
+        <main className="flex-1 p-3 sm:p-5 lg:p-6 w-full min-w-0">
           <Outlet />
         </main>
+
+        {/* App Footer */}
+        <footer className="w-full border-t border-slate-200/80 bg-white/80 px-4 sm:px-6 py-3 pb-20 md:pb-3 text-center text-xs font-medium text-slate-500">
+          Developed by <span className="font-bold text-[#0B3B24]">Technoadviser</span>
+        </footer>
       </div>
     </div>
   );

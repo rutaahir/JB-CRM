@@ -343,7 +343,7 @@ ${formData.gst_no ? `🏛️ *GST No*: ${formData.gst_no}\n` : ''}${formData.pan
   }, [formData, currentId]);
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4 pb-12">
+    <div className="w-full space-y-4 pb-12">
       {/* ─── TOP NAVIGATION BAR (CRM THEME) ────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
         <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto py-1">

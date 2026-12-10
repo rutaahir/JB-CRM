@@ -628,14 +628,14 @@ export const DealsPage: React.FC = () => {
 
       {/* TAB 1: SAUDA ENTRY (F6) */}
       {activeTab === 'ENTRY' && (
-        <div className="max-w-4xl mx-auto">
+        <div className="w-full">
           <form
             onSubmit={handleSubmitSauda}
             className="bg-white rounded-xl border border-slate-300 shadow-sm overflow-hidden"
           >
             {/* Header banner */}
-            <div className="bg-[#1b4332] text-white px-5 py-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="bg-[#1b4332] text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm tracking-wide">NEW SAUDA DEAL ENTRY</span>
                 <span className="text-[11px] bg-emerald-800/80 px-2 py-0.5 rounded text-emerald-100 font-semibold border border-emerald-700">
                   Shortcut: F10 to Save
@@ -647,11 +647,11 @@ export const DealsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-6 space-y-4 bg-slate-50/50">
+            <div className="p-4 sm:p-6 space-y-4 bg-slate-50/50">
               {/* Row 1: Deal Date & Deal Number (Auto) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex items-center gap-3">
-                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
                     *Deal Date:
                   </label>
                   <input
@@ -663,8 +663,8 @@ export const DealsPage: React.FC = () => {
                   />
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
                     Deal Number:
                   </label>
                   <input
@@ -678,8 +678,8 @@ export const DealsPage: React.FC = () => {
 
               {/* Row 2: Buyer (Contact Type BUYER) - Searchable Dropdown */}
               <div className="grid grid-cols-1 gap-4">
-                <div className="flex items-center gap-3">
-                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
                     *Buyer (Party):
                   </label>
                   <div className="w-full">
@@ -694,11 +694,11 @@ export const DealsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Row 3: Company / Mill (Contact Type COMPANY_MILL) - Searchable Dropdown */}
+              {/* Row 3: Seller (Contact Type COMPANY_MILL) - Searchable Dropdown */}
               <div className="grid grid-cols-1 gap-4">
-                <div className="flex items-center gap-3">
-                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
-                    *Company / Mill:
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
+                    *Seller:
                   </label>
                   <div className="w-full">
                     <SearchableContactSelect
@@ -706,7 +706,7 @@ export const DealsPage: React.FC = () => {
                       contacts={millContacts}
                       value={formData.company_contact_id}
                       onChange={(id) => setFormData({ ...formData, company_contact_id: id })}
-                      placeholder="-- Select or type to search Mill / Company --"
+                      placeholder="-- Select or type to search Seller --"
                     />
                   </div>
                 </div>
@@ -714,11 +714,11 @@ export const DealsPage: React.FC = () => {
 
               {/* Row 4: Product with Manage Products link */}
               <div className="grid grid-cols-1 gap-2">
-                <div className="flex items-center gap-3">
-                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
                     *Product:
                   </label>
-                  <div className="w-full flex items-center gap-2">
+                  <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <select
                       data-testid="product-select"
                       value={formData.product_id}
@@ -769,76 +769,13 @@ export const DealsPage: React.FC = () => {
                     </button>
                   </div>
                 </div>
-
-                {/* Product Rates & Packing Details Helper Box */}
-                {(() => {
-                  const selProd = products.find((p) => p.id.toString() === formData.product_id);
-                  if (!selProd) return null;
-                  return (
-                    <div className="ml-0 md:ml-35 p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-lg text-xs space-y-1.5 animate-in fade-in">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-slate-700">ભાવ સૂચનો (Quick Rates):</span>
-                          {Number(selProd.xfactory_rate || 0) > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setFormData((prev) => ({ ...prev, rate: String(selProd.xfactory_rate), rate_unit: (selProd.price_unit as any) || 'BAG' }))}
-                              className="px-2 py-0.5 rounded bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
-                              title="Click to apply Ex-Factory Rate"
-                            >
-                              🏭 Ex-Factory: ₹{Number(selProd.xfactory_rate).toLocaleString('en-IN')}
-                            </button>
-                          )}
-                          {Number(selProd.for_rate || 0) > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setFormData((prev) => ({ ...prev, rate: String(selProd.for_rate), rate_unit: (selProd.price_unit as any) || 'BAG' }))}
-                              className="px-2 py-0.5 rounded bg-white hover:bg-sky-100 border border-sky-300 text-sky-900 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
-                              title="Click to apply F.O.R. Rate"
-                            >
-                              🚚 F.O.R.: ₹{Number(selProd.for_rate).toLocaleString('en-IN')}
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 font-bold text-[11px]">
-                            📦 {selProd.packaging_type || `${selProd.packing_size || 50} ${selProd.packing_unit || 'KG'} Bag`}
-                          </span>
-                          {(Number(selProd.seller_commission_rate || 0) > 0 || Number(selProd.buyer_commission_rate || 0) > 0) && (
-                            <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-900 font-bold text-[11px] flex items-center gap-1">
-                              💰 કમિશન: સેલર ₹{Number(selProd.seller_commission_rate || 0)} + બાયર ₹{Number(selProd.buyer_commission_rate || 0)} = કુલ ₹{(Number(selProd.seller_commission_rate || 0) + Number(selProd.buyer_commission_rate || 0))} /{selProd.commission_unit || 'BAG'}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {selProd.available_units && selProd.available_units.length > 0 && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-600 flex-wrap">
-                          <span className="font-bold text-slate-700">ઉપલબ્ધ જથ્થા યુનિટ્સ:</span>
-                          {selProd.available_units.map((u: string) => (
-                            <button
-                              key={u}
-                              type="button"
-                              onClick={() => setFormData((prev) => ({ ...prev, quantity_unit: u as any, rate_unit: u as any }))}
-                              className="px-1.5 py-0.5 rounded bg-white hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-[10px] cursor-pointer"
-                              title={`Set ${u} unit`}
-                            >
-                              {u}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
               </div>
 
               {/* Row 5: Rate + Rate Unit & Quantity + Quantity Unit */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Rate */}
-                <div className="flex items-center gap-3">
-                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
                     *Rate (₹):
                   </label>
                   <div className="flex-1 flex items-center gap-1.5">
@@ -867,8 +804,8 @@ export const DealsPage: React.FC = () => {
                 </div>
 
                 {/* Quantity */}
-                <div className="flex items-center gap-3">
-                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
                     *Quantity:
                   </label>
                   <div className="flex-1 flex items-center gap-1.5">
@@ -899,8 +836,8 @@ export const DealsPage: React.FC = () => {
 
               {/* Row 6: Delivery / Payment Status & Vatav (%) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex items-center gap-3">
-                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
                     Delivery / Payment:
                   </label>
                   <select
@@ -913,8 +850,8 @@ export const DealsPage: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <label className="w-32 text-xs font-bold text-slate-700 text-right shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
                     વટાવ (Vatav %):
                   </label>
                   <div className="w-full relative">
@@ -935,7 +872,7 @@ export const DealsPage: React.FC = () => {
             </div>
 
             {/* Form Action Buttons */}
-            <div className="px-6 py-4 bg-slate-100/90 border-t border-slate-300 flex items-center justify-between">
+            <div className="px-4 sm:px-6 py-4 bg-slate-100/90 border-t border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="text-xs text-slate-500 font-medium">
                 Automatic: Mill Order + Pending Order + Product Mapping + Target Actual
               </div>
@@ -1306,7 +1243,7 @@ export const DealsPage: React.FC = () => {
 
       {/* TAB 3: TARGET TRACKING & PRODUCT AUTO-MAPPING */}
       {activeTab === 'TARGETS' && (
-        <div className="space-y-4 max-w-6xl mx-auto">
+        <div className="space-y-4 w-full">
           {/* Header Card */}
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>

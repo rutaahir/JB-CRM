@@ -46,10 +46,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
   const [name, setName] = useState('');
   const [rateType, setRateType] = useState<'EX_FACTORY' | 'FOR'>('EX_FACTORY');
-  const [rateValue, setRateValue] = useState<string>('');
   const [priceUnit, setPriceUnit] = useState<string>('BAG');
   const [vatavType, setVatavType] = useState<'PERCENT' | 'PER_BAG'>('PERCENT');
   const [vatavPercent, setVatavPercent] = useState<string>('0');
+  const [vatavPerBag, setVatavPerBag] = useState<string>('0');
   const [availableUnits, setAvailableUnits] = useState<string[]>(['BAG', 'MAN', 'TON', 'QUINTAL']);
   const [sellerCommissionRate, setSellerCommissionRate] = useState<string>('10');
   const [buyerCommissionRate, setBuyerCommissionRate] = useState<string>('3');
@@ -63,18 +63,15 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       const initEx = Number(initialData.xfactory_rate || 0);
       const inferredType = initialData.rate_type || (initFor > 0 && initEx === 0 ? 'FOR' : 'EX_FACTORY');
       setRateType(inferredType);
-      setRateValue(
-        inferredType === 'FOR'
-          ? (initFor > 0 ? String(initialData.for_rate) : '')
-          : (initEx > 0 ? String(initialData.xfactory_rate) : '')
-      );
       setPriceUnit(initialData.price_unit || 'BAG');
-      setVatavType(initialData.vatav_type || 'PERCENT');
-      setVatavPercent(
+      const initVatavType = initialData.vatav_type || 'PERCENT';
+      const initVatavVal =
         initialData.vatav_percent !== undefined && initialData.vatav_percent !== null
           ? String(initialData.vatav_percent)
-          : '0'
-      );
+          : '0';
+      setVatavType(initVatavType);
+      setVatavPercent(initVatavType === 'PERCENT' ? initVatavVal : '0');
+      setVatavPerBag(initVatavType === 'PER_BAG' ? initVatavVal : '0');
       setAvailableUnits(
         initialData.available_units && initialData.available_units.length > 0
           ? initialData.available_units
@@ -95,10 +92,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     } else {
       setName('');
       setRateType('EX_FACTORY');
-      setRateValue('');
       setPriceUnit('BAG');
       setVatavType('PERCENT');
       setVatavPercent('0');
+      setVatavPerBag('0');
       setAvailableUnits(['BAG', 'MAN', 'TON', 'QUINTAL']);
       setSellerCommissionRate('10');
       setBuyerCommissionRate('3');
@@ -133,16 +130,20 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       return;
     }
 
-    const numericRate = rateValue ? parseFloat(rateValue) : 0;
+    const vatavPctNum = vatavPercent ? parseFloat(vatavPercent) : 0;
+    const vatavBagNum = vatavPerBag ? parseFloat(vatavPerBag) : 0;
+    const effectiveVatavType: 'PERCENT' | 'PER_BAG' =
+      vatavType === 'PER_BAG' || (vatavBagNum > 0 && vatavPctNum === 0) ? 'PER_BAG' : 'PERCENT';
+    const effectiveVatavValue = effectiveVatavType === 'PER_BAG' ? vatavBagNum : vatavPctNum;
 
     await onSubmit({
       name: trimmed,
       rate_type: rateType,
-      xfactory_rate: rateType === 'EX_FACTORY' ? numericRate : 0,
-      for_rate: rateType === 'FOR' ? numericRate : 0,
+      xfactory_rate: Number(initialData?.xfactory_rate || 0),
+      for_rate: Number(initialData?.for_rate || 0),
       price_unit: priceUnit,
-      vatav_type: vatavType,
-      vatav_percent: vatavPercent ? parseFloat(vatavPercent) : 0,
+      vatav_type: effectiveVatavType,
+      vatav_percent: effectiveVatavValue,
       available_units: availableUnits,
       seller_commission_rate: sellerCommissionRate ? parseFloat(sellerCommissionRate) : 0,
       buyer_commission_rate: buyerCommissionRate ? parseFloat(buyerCommissionRate) : 0,
@@ -244,25 +245,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Selected Rate Value */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                {rateType === 'EX_FACTORY' ? 'Ex-Factory / મીલ રેટ (₹):' : 'F.O.R. / પહોંચ રેટ (₹):'}
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={rateValue}
-                  onChange={(e) => setRateValue(e.target.value)}
-                  placeholder={rateType === 'EX_FACTORY' ? 'દા.ત. 1450' : 'દા.ત. 1500'}
-                  className="w-full pl-7 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
-                />
-              </div>
-            </div>
-
-            {/* Price Unit */}
+            {/* Price Unit (in place of Ex-Factory / FOR rate box) */}
             <div>
               <label className="block text-[11px] font-bold text-slate-600 mb-1">
                 રેટ યુનિટ (Per Unit):
@@ -280,51 +263,63 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               </select>
             </div>
 
-            {/* Vatav in % or ₹/Bag */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-bold text-slate-600">
-                  વટાવ (Vatav):
-                </label>
-                <div className="inline-flex rounded-md border border-slate-300 overflow-hidden bg-white">
-                  <button
-                    type="button"
-                    onClick={() => setVatavType('PERCENT')}
-                    className={`px-1.5 py-0.5 text-[10px] font-bold cursor-pointer transition-colors ${
-                      vatavType === 'PERCENT'
-                        ? 'bg-amber-600 text-white'
-                        : 'text-slate-600 hover:bg-slate-100'
+            {/* Vatav: 2 boxes for % and ₹/Bag */}
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                વટાવ (Vatav):
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    value={vatavPercent}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setVatavPercent(val);
+                      if (parseFloat(val) > 0) {
+                        setVatavType('PERCENT');
+                        setVatavPerBag('0');
+                      }
+                    }}
+                    placeholder="દા.ત. 1"
+                    className={`w-full pl-3 pr-8 py-2 bg-white border rounded-lg text-xs font-bold text-amber-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24] ${
+                      vatavType === 'PERCENT' && parseFloat(vatavPercent || '0') > 0
+                        ? 'border-amber-500 ring-1 ring-amber-400'
+                        : 'border-slate-300'
                     }`}
-                  >
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-[11px]">
                     %
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setVatavType('PER_BAG')}
-                    className={`px-1.5 py-0.5 text-[10px] font-bold cursor-pointer transition-colors ${
-                      vatavType === 'PER_BAG'
-                        ? 'bg-amber-600 text-white'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    ₹/Bag
-                  </button>
+                  </span>
                 </div>
-              </div>
-              <div className="relative">
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max={vatavType === 'PERCENT' ? '100' : undefined}
-                  value={vatavPercent}
-                  onChange={(e) => setVatavPercent(e.target.value)}
-                  placeholder={vatavType === 'PERCENT' ? 'દા.ત. 1' : 'દા.ત. 10'}
-                  className="w-full pl-3 pr-12 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-amber-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24]"
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-[11px]">
-                  {vatavType === 'PERCENT' ? '%' : '₹/Bag'}
-                </span>
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={vatavPerBag}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setVatavPerBag(val);
+                      if (parseFloat(val) > 0) {
+                        setVatavType('PER_BAG');
+                        setVatavPercent('0');
+                      }
+                    }}
+                    placeholder="દા.ત. 10"
+                    className={`w-full pl-3 pr-12 py-2 bg-white border rounded-lg text-xs font-bold text-amber-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24] ${
+                      vatavType === 'PER_BAG' && parseFloat(vatavPerBag || '0') > 0
+                        ? 'border-amber-500 ring-1 ring-amber-400'
+                        : 'border-slate-300'
+                    }`}
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-[11px]">
+                    ₹/Bag
+                  </span>
+                </div>
               </div>
             </div>
           </div>
