@@ -337,6 +337,8 @@ def sync_deal_side_effects(deal):
     mill_gst = (mill.gst_no or '').strip() or 'N/A'
     buyer_mobile = (buyer.mobile_1 or buyer.phone_office_1 or '').strip() or 'N/A'
     mill_mobile = (mill.mobile_1 or mill.phone_office_1 or '').strip() or 'N/A'
+    product_notes = (product.notes or '').strip()
+    product_notes_line = f"Product Notes: {product_notes}\n" if product_notes else ""
 
     msg_mill = (
         f"*JALARAM BROKERS - SAUDA ORDER CONFIRMATION*\n"
@@ -349,6 +351,7 @@ def sync_deal_side_effects(deal):
         f"Mill Mobile: {mill_mobile}\n"
         f"Mill GST: {mill_gst}\n"
         f"Product: {product.name}\n"
+        f"{product_notes_line}"
         f"Quantity: {deal.quantity} {deal.quantity_unit}\n"
         f"Rate: Rs {deal.rate} / {deal.rate_unit}\n"
         f"Vatav: {vatav_str}%\n"
@@ -366,6 +369,7 @@ def sync_deal_side_effects(deal):
         f"Buyer Mobile: {buyer_mobile}\n"
         f"Buyer GST: {buyer_gst}\n"
         f"Product: {product.name}\n"
+        f"{product_notes_line}"
         f"Quantity: {deal.quantity} {deal.quantity_unit}\n"
         f"Rate: Rs {deal.rate} / {deal.rate_unit}\n"
         f"Vatav: {vatav_str}%\n"

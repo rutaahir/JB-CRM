@@ -54,6 +54,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [sellerCommissionRate, setSellerCommissionRate] = useState<string>('10');
   const [buyerCommissionRate, setBuyerCommissionRate] = useState<string>('3');
   const [commissionUnit, setCommissionUnit] = useState<string>('BAG');
+  const [notes, setNotes] = useState<string>('');
   const [isActive, setIsActive] = useState(true);
 
   useEffect(() => {
@@ -88,6 +89,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           : '3'
       );
       setCommissionUnit(initialData.commission_unit || 'BAG');
+      setNotes(initialData.notes || '');
       setIsActive(initialData.is_active ?? true);
     } else {
       setName('');
@@ -100,6 +102,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setSellerCommissionRate('10');
       setBuyerCommissionRate('3');
       setCommissionUnit('BAG');
+      setNotes('');
       setIsActive(true);
     }
   }, [initialData, isOpen]);
@@ -148,6 +151,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       seller_commission_rate: sellerCommissionRate ? parseFloat(sellerCommissionRate) : 0,
       buyer_commission_rate: buyerCommissionRate ? parseFloat(buyerCommissionRate) : 0,
       commission_unit: commissionUnit || 'BAG',
+      notes: notes.trim(),
       is_active: isActive,
     });
   };
@@ -467,6 +471,24 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           </div>
           <p className="text-[11px] text-slate-500">
             સૌદા એન્ટ્રી (F6) વખતે અહીં પસંદ કરેલા યુનિટ્સ આપોઆપ જોવા મળશે.
+          </p>
+        </div>
+
+        {/* Product Notes */}
+        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+          <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
+            નોંધ (Product Notes):
+          </label>
+          <textarea
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="દા.ત. ગુણવત્તા, પેકિંગ, ડિલિવરી શરતો અથવા ખાસ નોંધ..."
+            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0B3B24] resize-y"
+            disabled={isLoading}
+          />
+          <p className="text-[11px] text-slate-500">
+            અહીં લખેલી નોંધ સોદા કોન્ટ્રાક્ટ નોટ (Contract Note PDF &amp; Print) માં દેખાશે.
           </p>
         </div>
 

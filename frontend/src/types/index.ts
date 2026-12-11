@@ -85,6 +85,7 @@ export interface Product {
   seller_commission_rate?: number | string;
   buyer_commission_rate?: number | string;
   commission_unit?: string;
+  notes?: string;
   brand?: string;
   description?: string;
   image?: string | null;
@@ -190,6 +191,7 @@ export interface Deal {
   product_rate_type?: 'EX_FACTORY' | 'FOR' | string;
   product_xfactory_rate?: string | number;
   product_for_rate?: string | number;
+  product_notes?: string;
   packaging: string;
   quantity: number;
   rate: string | number;

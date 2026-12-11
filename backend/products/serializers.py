@@ -39,6 +39,7 @@ class ProductSerializer(serializers.ModelSerializer):
             'seller_commission_rate',
             'buyer_commission_rate',
             'commission_unit',
+            'notes',
             'is_active',
             'deals_count',
             'created_at',

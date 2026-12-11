@@ -61,6 +61,8 @@ class Product(models.Model):
     buyer_commission_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name="Buyer Commission Rate (₹)")
     commission_unit = models.CharField(max_length=20, default='BAG', choices=COMMISSION_UNIT_CHOICES, verbose_name="Commission Unit (BAG, MAN, AMOUNT, etc.)")
 
+    notes = models.TextField(blank=True, default='', verbose_name="Product Notes / નોંધ")
+
     is_active = models.BooleanField(default=True, verbose_name="Status Active")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

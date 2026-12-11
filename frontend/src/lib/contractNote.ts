@@ -47,6 +47,7 @@ const resolveContractNoteHtml = ({ deal, buyer, mill, product }: ContractNoteOpt
 
   const prodName = product?.name || deal.product_name_display || deal.product_name || '';
   const packaging = deal.packaging || product?.packaging_type || '';
+  const productNotes = (product?.notes || deal.product_notes || '').trim();
 
   const rawRateType = product?.rate_type || deal.product_rate_type;
   const xfactoryRateNum = Number(product?.xfactory_rate ?? deal.product_xfactory_rate ?? 0);
@@ -316,6 +317,7 @@ const resolveContractNoteHtml = ({ deal, buyer, mill, product }: ContractNoteOpt
           <td class="lbl">Product / Commodity:</td>
           <td><strong>${escapeHtml(prodName)}</strong>${packaging ? ` (${escapeHtml(packaging)})` : ''}</td>
         </tr>
+        ${productNotes ? `<tr><td class="lbl">Product Notes (નોંધ):</td><td style="white-space:pre-line;">${escapeHtml(productNotes)}</td></tr>` : ''}
         <tr>
           <td class="lbl">Quantity:</td>
           <td><strong>${escapeHtml(deal.quantity)} ${escapeHtml(deal.quantity_unit || 'BAG')}</strong></td>

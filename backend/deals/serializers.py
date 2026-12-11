@@ -97,6 +97,7 @@ class DealSerializer(serializers.ModelSerializer):
     product_rate_type = serializers.ReadOnlyField(source='product.rate_type')
     product_xfactory_rate = serializers.ReadOnlyField(source='product.xfactory_rate')
     product_for_rate = serializers.ReadOnlyField(source='product.for_rate')
+    product_notes = serializers.ReadOnlyField(source='product.notes')
     mill_order_number = serializers.SerializerMethodField()
     whatsapp_message_mill = serializers.SerializerMethodField()
     whatsapp_message_buyer = serializers.SerializerMethodField()

@@ -123,6 +123,13 @@ export const ProductViewModal: React.FC<ProductViewModalProps> = ({
               <p className="font-semibold text-slate-800">{formatDate(product.created_at)}</p>
             </div>
           </div>
+
+          {product.notes && product.notes.trim() !== '' && (
+            <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200/80 col-span-2">
+              <p className="text-xs text-amber-900 uppercase font-bold mb-1">નોંધ (Product Notes)</p>
+              <p className="text-xs text-slate-800 whitespace-pre-line">{product.notes}</p>
+            </div>
+          )}
         </div>
 
         {dealsCount > 0 && (
