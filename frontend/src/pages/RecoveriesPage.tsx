@@ -29,6 +29,7 @@ import {
   ShieldCheck,
   Bell,
   Printer,
+  Download,
   Mail,
   MessageSquare,
   Trash2,
@@ -40,6 +41,7 @@ import { apiClient } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { RecoveryRecord, Contact } from '@/types';
 import { cn, formatPrice } from '@/lib/utils';
+import { downloadPaymentReceiptPdf, printPaymentReceipt } from '@/lib/paymentReceiptPdf';
 
 export const RecoveriesPage: React.FC = () => {
   const { isAdmin } = useAuth();
@@ -77,6 +79,7 @@ export const RecoveriesPage: React.FC = () => {
     referenceNumber?: string;
     billNumber?: string;
   } | null>(null);
+  const [isDownloadingReceiptPdf, setIsDownloadingReceiptPdf] = useState(false);
 
   // Follow-up Scheduling Modal state
   const [selectedPartyForFollowUp, setSelectedPartyForFollowUp] = useState<PartyBalanceSummary | null>(null);
@@ -2255,64 +2258,35 @@ export const RecoveriesPage: React.FC = () => {
                   <span>📲 WhatsApp પર પહોંચ મોકલો (Send WhatsApp)</span>
                 </button>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      const r = paymentReceiptModal;
-                      const win = window.open('', '_blank', 'width=760,height=600');
-                      if (!win) return;
-                      win.document.write(`
-                        <html><head><title>Payment Receipt - ${r.partyName}</title>
-                        <style>
-                          body { font-family: Arial, sans-serif; padding: 28px; color: #111827; }
-                          .card { max-width: 620px; margin: 0 auto; border: 2px solid #0B3B24; border-radius: 12px; padding: 24px; }
-                          .hdr { text-align: center; border-bottom: 2px solid #0B3B24; padding-bottom: 12px; margin-bottom: 16px; }
-                          .hdr h1 { margin: 0; color: #0B3B24; font-size: 20px; letter-spacing: 1px; }
-                          .hdr p { margin: 4px 0 0; font-size: 12px; color: #4b5563; }
-                          table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-                          td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; }
-                          td.lbl { font-weight: bold; color: #4b5563; width: 42%; }
-                          .amt-box { margin-top: 16px; padding: 14px; background: #ecfdf5; border: 1px solid #6ee7b7; border-radius: 8px; display: flex; justify-content: space-between; }
-                          .ftr { margin-top: 28px; display: flex; justify-content: space-between; font-size: 12px; color: #4b5563; }
-                        </style></head><body>
-                        <div class="card">
-                          <div class="hdr">
-                            <h1>JALARAM BROKERS (જલારામ બ્રોકર્સ)</h1>
-                            <p>PAYMENT RECEIPT / પેમેન્ટ પહોંચ (પાવતી)</p>
-                          </div>
-                          <table>
-                            <tr><td class="lbl">Party / Buyer Name:</td><td><strong>${r.partyName}</strong></td></tr>
-                            ${r.partyPhone ? `<tr><td class="lbl">Mobile No:</td><td>${r.partyPhone}</td></tr>` : ''}
-                            <tr><td class="lbl">Payment Date:</td><td>${r.paymentDate}</td></tr>
-                            <tr><td class="lbl">Payment Mode:</td><td>${r.paymentMode}</td></tr>
-                            ${r.referenceNumber ? `<tr><td class="lbl">Reference / UTR:</td><td>${r.referenceNumber}</td></tr>` : ''}
-                            ${r.billNumber ? `<tr><td class="lbl">Bill Number:</td><td>${r.billNumber}</td></tr>` : ''}
-                          </table>
-                          <div class="amt-box">
-                            <div>
-                              <div style="font-size:11px;color:#065f46;font-weight:bold;">AMOUNT RECEIVED (જમા રકમ)</div>
-                              <div style="font-size:20px;font-weight:900;color:#064e3b;">₹ ${r.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
-                            </div>
-                            <div style="text-align:right;">
-                              <div style="font-size:11px;color:#6b7280;font-weight:bold;">NEW BALANCE (બાકી રકમ)</div>
-                              <div style="font-size:16px;font-weight:900;color:#9f1239;">₹ ${r.newBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
-                            </div>
-                          </div>
-                          <div class="ftr">
-                            <span>Jalaram Brokers, Anand</span>
-                            <span>Authorized Signatory</span>
-                          </div>
-                        </div>
-                        <script>window.onload = function() { window.print(); }</script>
-                        </body></html>
-                      `);
-                      win.document.close();
+                    disabled={isDownloadingReceiptPdf}
+                    onClick={async () => {
+                      setIsDownloadingReceiptPdf(true);
+                      try {
+                        const fileName = await downloadPaymentReceiptPdf(paymentReceiptModal);
+                        toast.success(`Receipt downloaded: ${fileName}`);
+                      } catch (err) {
+                        console.error(err);
+                        toast.error('Failed to generate PDF receipt');
+                      } finally {
+                        setIsDownloadingReceiptPdf(false);
+                      }
                     }}
-                    className="py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                    className="py-2.5 bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <Download size={15} />
+                    <span>{isDownloadingReceiptPdf ? 'Downloading...' : 'PDF ડાઉનલોડ'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => printPaymentReceipt(paymentReceiptModal)}
+                    className="py-2.5 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                   >
                     <Printer size={15} />
-                    <span>PDF / પ્રિન્ટ (Print)</span>
+                    <span>પ્રિન્ટ (Print)</span>
                   </button>
 
                   <button

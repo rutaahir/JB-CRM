@@ -652,13 +652,13 @@ def extract_and_compare_pending_orders(pdf_path_or_bytes, company_contact=None, 
         prior_stmt = UploadedStatement.objects.filter(
             company_contact=company_contact,
             statement_type='PENDING_ORDER',
-            status__in=[UploadedStatement.STATUS_EXTRACTED, UploadedStatement.STATUS_VERIFIED]
+            status__in=[UploadedStatement.STATUS_EXTRACTED, UploadedStatement.STATUS_SAVED]
         ).exclude(id=current_statement_id).order_by('-uploaded_at').first()
     elif company_name:
         prior_stmt = UploadedStatement.objects.filter(
             company_name__iexact=company_name,
             statement_type='PENDING_ORDER',
-            status__in=[UploadedStatement.STATUS_EXTRACTED, UploadedStatement.STATUS_VERIFIED]
+            status__in=[UploadedStatement.STATUS_EXTRACTED, UploadedStatement.STATUS_SAVED]
         ).exclude(id=current_statement_id).order_by('-uploaded_at').first()
 
     if prior_stmt and prior_stmt.extracted_data:
