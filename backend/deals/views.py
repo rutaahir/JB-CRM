@@ -9,6 +9,7 @@ from django.http import HttpResponse
 from django.db import transaction
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from django.db.models import Sum, Count, Q
 from django.utils import timezone
@@ -205,10 +206,17 @@ def _parse_deal_date(val):
     return timezone.now().date()
 
 
+class DealPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = 'page_size'
+    max_page_size = 500
+
+
 class DealViewSet(viewsets.ModelViewSet):
     queryset = Deal.objects.all().select_related('company_contact', 'buyer_contact', 'product', 'mill_order')
     serializer_class = DealSerializer
     permission_classes = [permissions.IsAuthenticated]
+    pagination_class = DealPagination
     search_fields = ['deal_number', 'seller_name', 'buyer_name', 'product_name', 'buyer_city']
 
     def get_queryset(self):

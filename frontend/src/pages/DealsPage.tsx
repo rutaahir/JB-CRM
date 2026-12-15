@@ -209,6 +209,10 @@ export const DealsPage: React.FC = () => {
   const [importFile, setImportFile] = useState<File | null>(null);
   const [isImporting, setIsImporting] = useState(false);
 
+  // Sauda Register pagination state
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+
   // Target tracking state (Module 6)
   const [targetMonth, setTargetMonth] = useState(new Date().toISOString().slice(0, 7));
   const [isSetTargetModalOpen, setIsSetTargetModalOpen] = useState(false);
@@ -315,6 +319,11 @@ export const DealsPage: React.FC = () => {
   const products = productsData || [];
   const activeProducts = products.filter((p) => p.is_active);
 
+  // Reset to page 1 when register filters change
+  useEffect(() => {
+    setPage(1);
+  }, [filterParty, filterCompany, filterProduct, filterStatus, filterDateFrom, filterDateTo, searchTerm, pageSize]);
+
   // Fetch deals for Sauda Register
   const { data: dealsData, isLoading: dealsLoading, refetch: refetchDeals } = useQuery({
     queryKey: [
@@ -326,6 +335,8 @@ export const DealsPage: React.FC = () => {
       filterDateFrom,
       filterDateTo,
       searchTerm,
+      page,
+      pageSize,
     ],
     queryFn: () =>
       dealsApi.getDeals({
@@ -336,10 +347,14 @@ export const DealsPage: React.FC = () => {
         date_from: filterDateFrom || undefined,
         date_to: filterDateTo || undefined,
         search: searchTerm || undefined,
+        page,
+        page_size: pageSize,
       }),
   });
 
   const dealsList: Deal[] = Array.isArray(dealsData) ? dealsData : (dealsData?.results as Deal[]) || [];
+  const totalDealsCount: number = Array.isArray(dealsData) ? dealsData.length : (dealsData?.count ?? dealsList.length);
+  const totalPages = Math.max(1, Math.ceil(totalDealsCount / pageSize));
 
   // Delete deal mutation
   const deleteMutation = useMutation({
@@ -1232,10 +1247,56 @@ export const DealsPage: React.FC = () => {
               </table>
             </div>
 
-            {/* Table footer count */}
-            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 font-semibold">
-              <div>Total Deals Displayed: {dealsList.length}</div>
-              <div>Jalaram Brokers CRM • Sauda Register</div>
+            {/* Table footer count & pagination */}
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 font-semibold">
+              <div>
+                {totalDealsCount > 0 ? (
+                  <>
+                    Showing {(page - 1) * pageSize + 1}–{Math.min((page - 1) * pageSize + dealsList.length, totalDealsCount)} of{' '}
+                    <span className="font-bold text-slate-900">{totalDealsCount}</span> deals
+                  </>
+                ) : (
+                  'Showing 0 deals'
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-500">Rows:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#1b4332]"
+                  >
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                    <option value={250}>250</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Prev
+                  </button>
+                  <span className="px-2 text-slate-700">
+                    Page <span className="font-bold">{page}</span> of <span className="font-bold">{totalPages}</span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
