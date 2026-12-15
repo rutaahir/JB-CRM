@@ -1726,9 +1726,9 @@ export const DealsPage: React.FC = () => {
 
             <div className="p-5 space-y-4">
               <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 space-y-2">
-                <p className="font-bold">Excel (.xlsx) અથવા CSV (.csv) ફાઈલ અપલોડ કરો:</p>
+                <p className="font-bold">Excel (.xlsx / .xls) અથવા CSV (.csv / .tsv) ફાઈલ અપલોડ કરો:</p>
                 <p className="text-[11px] text-emerald-800">
-                  કોલમ: Date, Mill / Company Name, Buyer Party Name, Buyer City, Product Name, Quantity, Quantity Unit, Rate, Rate Unit, Vatav %, Status
+                  કોઈપણ ફોર્મેટની કોલમ (Date, Seller/Mill, Buyer/Party, City, Product, Bags/Qty, Rate/Sel Rt, Vatav, Status) ઓટો-ડિટેક્ટ થશે.
                 </p>
                 <button
                   type="button"
@@ -1742,11 +1742,11 @@ export const DealsPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Select Excel (.xlsx) or CSV (.csv) File <span className="text-rose-500">*</span>
+                  Select Excel (.xlsx, .xls) or CSV (.csv, .tsv) File <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="file"
-                  accept=".xlsx,.csv"
+                  accept=".xlsx,.xls,.csv,.tsv"
                   onChange={(e) => setImportFile(e.target.files?.[0] || null)}
                   className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#1b4332] file:text-white hover:file:bg-[#143427] cursor-pointer"
                 />
@@ -1768,7 +1768,14 @@ export const DealsPage: React.FC = () => {
                     try {
                       setIsImporting(true);
                       const res = await dealsApi.importExcel(importFile);
-                      toast.success(res.message || `${res.imported_count} Sauda deals imported!`);
+                      if (res.imported_count > 0) {
+                        toast.success(res.message || `${res.imported_count} Sauda deals imported!`);
+                      } else {
+                        toast.warning(res.errors?.[0] || 'No valid deals found to import.');
+                      }
+                      if (res.errors?.length && res.imported_count > 0) {
+                        toast.warning(`${res.errors.length} row(s) skipped: ${res.errors[0]}`);
+                      }
                       setIsImportModalOpen(false);
                       setImportFile(null);
                       queryClient.invalidateQueries({ queryKey: ['deals-register'] });

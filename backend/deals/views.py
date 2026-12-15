@@ -1,9 +1,12 @@
 import csv
 import io
+import re
 import zipfile
 import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 from datetime import datetime, timedelta
 from django.http import HttpResponse
+from django.db import transaction
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -38,11 +41,13 @@ def _parse_xlsx_rows(file_bytes):
                 texts = [t.text or '' for t in si.findall('.//s:t', ns)]
                 shared_strings.append(''.join(texts))
 
-        sheet_names = sorted([n for n in zf.namelist() if n.startswith('xl/worksheets/sheet') and n.endswith('.xml')])
+        sheet_names = sorted(
+            [n for n in zf.namelist() if n.startswith('xl/worksheets/sheet') and n.endswith('.xml')],
+            key=lambda name: (len(name), name),
+        )
         if not sheet_names:
             return rows
 
-        sheet_root = ET.fromstring(zf.read(sheet_names[0]))
         ns = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
 
         def col_to_idx(ref):
@@ -52,30 +57,126 @@ def _parse_xlsx_rows(file_bytes):
                 idx = idx * 26 + (ord(ch.upper()) - ord('A') + 1)
             return max(0, idx - 1)
 
-        for row_el in sheet_root.findall('.//s:sheetData/s:row', ns):
-            row_vals = {}
-            max_col = -1
-            for c_el in row_el.findall('s:c', ns):
-                ref = c_el.attrib.get('r', '')
-                c_idx = col_to_idx(ref) if ref else (max_col + 1)
-                max_col = max(max_col, c_idx)
-                c_type = c_el.attrib.get('t', '')
-                val = ''
-                if c_type == 's':
-                    v_el = c_el.find('s:v', ns)
-                    if v_el is not None and v_el.text is not None:
-                        idx = int(v_el.text)
-                        val = shared_strings[idx] if 0 <= idx < len(shared_strings) else ''
-                elif c_type == 'inlineStr':
-                    t_el = c_el.find('.//s:t', ns)
-                    val = t_el.text if t_el is not None and t_el.text else ''
-                else:
-                    v_el = c_el.find('s:v', ns)
-                    val = v_el.text if v_el is not None and v_el.text is not None else ''
-                row_vals[c_idx] = str(val).strip()
-            if max_col >= 0:
-                rows.append([row_vals.get(i, '') for i in range(max_col + 1)])
+        # Pick first non-empty worksheet
+        for sheet_name in sheet_names:
+            sheet_root = ET.fromstring(zf.read(sheet_name))
+            sheet_rows = []
+            for row_el in sheet_root.findall('.//s:sheetData/s:row', ns):
+                row_vals = {}
+                max_col = -1
+                for c_el in row_el.findall('s:c', ns):
+                    ref = c_el.attrib.get('r', '')
+                    c_idx = col_to_idx(ref) if ref else (max_col + 1)
+                    max_col = max(max_col, c_idx)
+                    c_type = c_el.attrib.get('t', '')
+                    val = ''
+                    if c_type == 's':
+                        v_el = c_el.find('s:v', ns)
+                        if v_el is not None and v_el.text is not None:
+                            idx = int(v_el.text)
+                            val = shared_strings[idx] if 0 <= idx < len(shared_strings) else ''
+                    elif c_type == 'inlineStr':
+                        texts = [t.text or '' for t in c_el.findall('.//s:t', ns)]
+                        val = ''.join(texts)
+                    elif c_type == 'b':
+                        v_el = c_el.find('s:v', ns)
+                        val = 'TRUE' if (v_el is not None and v_el.text == '1') else 'FALSE'
+                    else:
+                        v_el = c_el.find('s:v', ns)
+                        val = v_el.text if v_el is not None and v_el.text is not None else ''
+                    row_vals[c_idx] = str(val).strip()
+                if max_col >= 0:
+                    sheet_rows.append([row_vals.get(i, '') for i in range(max_col + 1)])
+            if any(any(c for c in r) for r in sheet_rows):
+                rows = sheet_rows
+                break
     return rows
+
+
+class _HTMLTableParser(HTMLParser):
+    """Extract rows from HTML-formatted .xls exports (common in Tally/Busy/accounting tools)."""
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self._in_row = False
+        self._in_cell = False
+        self._current_row = []
+        self._current_cell = []
+
+    def handle_starttag(self, tag, attrs):
+        t = tag.lower()
+        if t == 'tr':
+            self._in_row = True
+            self._current_row = []
+        elif t in ('td', 'th') and self._in_row:
+            self._in_cell = True
+            self._current_cell = []
+
+    def handle_endtag(self, tag):
+        t = tag.lower()
+        if t in ('td', 'th') and self._in_cell:
+            self._in_cell = False
+            self._current_row.append(''.join(self._current_cell).strip())
+        elif t == 'tr' and self._in_row:
+            self._in_row = False
+            if any(self._current_row):
+                self.rows.append(self._current_row)
+
+    def handle_data(self, data):
+        if self._in_cell:
+            self._current_cell.append(data)
+
+
+def _parse_spreadsheet_bytes(filename, raw_bytes):
+    """Parse .xlsx, .xls (HTML/XML/xlrd), .csv, or .tsv into a 2D list of string rows."""
+    lower = (filename or '').lower()
+    if lower.endswith('.xlsx') or raw_bytes[:2] == b'PK':
+        return _parse_xlsx_rows(raw_bytes)
+
+    if lower.endswith('.xls'):
+        # Check if HTML table export disguised as .xls
+        head_lower = raw_bytes[:2048].lower()
+        if b'<table' in head_lower or b'<html' in head_lower or b'<tr' in head_lower:
+            parser = _HTMLTableParser()
+            parser.feed(raw_bytes.decode('utf-8-sig', errors='replace'))
+            return parser.rows
+        # Try xlrd if installed for legacy binary .xls
+        if raw_bytes[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':
+            try:
+                import xlrd  # type: ignore
+                wb = xlrd.open_workbook(file_contents=raw_bytes)
+                ws = wb.sheet_by_index(0)
+                return [[str(ws.cell_value(r, c)).strip() for c in range(ws.ncols)] for r in range(ws.nrows)]
+            except ImportError:
+                raise ValueError('Legacy binary .xls file detected. Please save it as .xlsx or .csv in Excel and upload again.')
+
+    # CSV / TSV / text
+    for enc in ('utf-8-sig', 'utf-8', 'cp1252', 'latin-1'):
+        try:
+            text = raw_bytes.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = raw_bytes.decode('utf-8-sig', errors='replace')
+
+    sample_lines = [ln for ln in text.splitlines()[:15] if ln.strip()]
+    sample = '\n'.join(sample_lines)
+    delimiter = ','
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=',;\t|')
+        delimiter = dialect.delimiter
+    except Exception:
+        # Fallback: pick the delimiter with the highest consistent count in sample lines
+        best_delim = ','
+        best_count = 0
+        for d in (',', ';', '\t', '|'):
+            cnt = sum(ln.count(d) for ln in sample_lines)
+            if cnt > best_count:
+                best_count = cnt
+                best_delim = d
+        delimiter = best_delim
+    return [[c.strip() for c in row] for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
 
 
 def _parse_deal_date(val):
@@ -90,9 +191,15 @@ def _parse_deal_date(val):
                 return (datetime(1899, 12, 30) + timedelta(days=int(serial))).date()
         except Exception:
             pass
-    for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y', '%d-%m-%y', '%d/%m/%y', '%Y/%m/%d'):
+    # Strip trailing time if present (e.g. '2026-01-31 00:00:00')
+    s_date = s.split(' ')[0] if ' ' in s and any(ch in s.split(' ')[0] for ch in ('-', '/')) else s
+    for fmt in (
+        '%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y', '%d.%m.%Y',
+        '%d-%m-%y', '%d/%m/%y', '%Y/%m/%d',
+        '%m/%d/%Y', '%d-%b-%Y', '%d-%b-%y', '%d %b %Y', '%d %B %Y',
+    ):
         try:
-            return datetime.strptime(s, fmt).date()
+            return datetime.strptime(s_date, fmt).date()
         except ValueError:
             continue
     return timezone.now().date()
@@ -239,138 +346,315 @@ class DealViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def import_excel(self, request):
-        """Import Sauda deals from uploaded .xlsx or .csv file."""
+        """Import Sauda deals from uploaded .xlsx, .xls, .csv, or .tsv file (flexible column mapping)."""
         uploaded_file = request.FILES.get('file')
         if not uploaded_file:
-            return Response({'error': 'Please upload an Excel (.xlsx) or CSV (.csv) file.'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': 'Please upload an Excel (.xlsx/.xls) or CSV (.csv) file.'}, status=status.HTTP_400_BAD_REQUEST)
 
         filename = (uploaded_file.name or '').lower()
         raw_bytes = uploaded_file.read()
 
         try:
-            if filename.endswith('.xlsx'):
-                rows = _parse_xlsx_rows(raw_bytes)
-            else:
-                text = raw_bytes.decode('utf-8-sig', errors='replace')
-                rows = list(csv.reader(io.StringIO(text)))
+            rows = _parse_spreadsheet_bytes(filename, raw_bytes)
         except Exception as exc:
             return Response({'error': f'Failed to read file: {exc}'}, status=status.HTTP_400_BAD_REQUEST)
 
         if len(rows) < 2:
             return Response({'error': 'File has no data rows to import.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        headers = [h.strip().lower() for h in rows[0]]
+        def norm_hdr(val):
+            return re.sub(r'[\s._\-/]+', ' ', str(val or '').strip().lower()).strip()
 
-        def find_col(candidates, fallback_idx=None):
-            for cand in candidates:
+        header_keywords = {
+            'date', 'તારીખ', 'seller', 'mill', 'company', 'supplier', 'buyer', 'party',
+            'product', 'item', 'commodity', 'bags', 'bag', 'qty', 'quantity', 'rate',
+            'sel rt', 'price', 'city', 'station', 'vatav', 'status',
+        }
+
+        header_idx = 0
+        best_score = -1
+        for i, r in enumerate(rows[:15]):
+            normed = [norm_hdr(c) for c in r]
+            score = sum(1 for h in normed if h and any(kw in h for kw in header_keywords))
+            if score > best_score:
+                best_score = score
+                header_idx = i
+
+        if best_score < 2:
+            header_idx = 0
+
+        headers = [norm_hdr(h) for h in rows[header_idx]]
+        data_rows = rows[header_idx + 1:]
+
+        def find_col(exact_cands, partial_cands=None, fallback_idx=None, exclude=None):
+            excluded = set(exclude or [])
+            for cand in exact_cands:
                 for idx, h in enumerate(headers):
-                    if cand in h:
+                    if idx not in excluded and h == cand:
+                        return idx
+            for cand in (partial_cands or exact_cands):
+                for idx, h in enumerate(headers):
+                    if idx not in excluded and cand in h:
                         return idx
             return fallback_idx
 
-        idx_date = find_col(['date', 'તારીખ'], 0)
-        idx_mill = find_col(['mill', 'company', 'seller', 'સપ્લાયર', 'મિલ'], 1)
-        idx_buyer = find_col(['buyer', 'party', 'વેપારી', 'બાયર'], 2)
-        idx_city = find_col(['city', 'station', 'શહેર'], 3)
-        idx_prod = find_col(['product', 'item', 'commodity', 'પ્રોડક્ટ'], 4)
-        idx_qty = find_col(['quantity', 'qty', 'જથ્થો'], 5)
-        idx_qunit = find_col(['qty unit', 'quantity unit', 'unit'], 6)
-        idx_rate = find_col(['rate', 'price', 'ભાવ'], 7)
-        idx_runit = find_col(['rate unit'], 8)
-        idx_vatav = find_col(['vatav', 'વટાવ'], None)
-        idx_status = find_col(['status', 'delivery', 'સ્થિતિ'], None)
+        idx_date = find_col(['date', 'sauda date', 'deal date', 'order date', 'dt', 'તારીખ'], ['date', 'તારીખ'], 0)
+        idx_mill = find_col(
+            ['seller name', 'seller', 'mill name', 'mill', 'company name', 'company', 'supplier', 'vendor', 'સપ્લાયર', 'મિલ'],
+            ['mill', 'company', 'seller', 'supplier', 'સપ્લાયર', 'મિલ'],
+            1,
+        )
+        idx_buyer = find_col(
+            ['buyer name', 'buyer', 'buyer party', 'buyer party name', 'party name', 'party', 'customer', 'purchaser', 'વેપારી', 'બાયર'],
+            ['buyer', 'party', 'customer', 'વેપારી', 'બાયર'],
+            2,
+        )
 
+        # Handle multiple 'City' columns (e.g. Seller City + Buyer City)
+        city_cols = [idx for idx, h in enumerate(headers) if any(k in h for k in ('city', 'station', 'શહેર'))]
+        idx_buyer_city = find_col(['buyer city', 'buyer station', 'destination'], [])
+        idx_seller_city = find_col(['seller city', 'mill city', 'origin'], [])
+        if idx_buyer_city is None:
+            if len(city_cols) >= 2 and idx_buyer is not None:
+                after_buyer = [c for c in city_cols if c > idx_buyer]
+                idx_buyer_city = after_buyer[0] if after_buyer else city_cols[-1]
+                before_buyer = [c for c in city_cols if c < idx_buyer]
+                if idx_seller_city is None and before_buyer:
+                    idx_seller_city = before_buyer[0]
+            elif len(city_cols) == 1:
+                idx_buyer_city = city_cols[0]
+
+        idx_prod = find_col(
+            ['product name', 'product', 'item name', 'item', 'commodity', 'goods', 'પ્રોડક્ટ'],
+            ['product', 'item', 'commodity', 'પ્રોડક્ટ'],
+            4,
+        )
+        idx_bags = find_col(['bags', 'bag', 'no of bags', 'pcs'], ['bags'])
+        idx_qty = find_col(['quantity', 'qty', 'weight', 'wt', 'જથ્થો'], ['quantity', 'qty', 'જથ્થો'], 5 if idx_bags is None else None)
+        idx_pkg = find_col(['pkg', 'packing', 'pack', 'kg bag', 'packing size'], ['pkg'])
+        idx_qunit = find_col(['qty unit', 'quantity unit', 'sel per', 'unit', 'uom'], ['qty unit', 'quantity unit', 'sel per', 'unit'])
+        idx_runit = find_col(['rate unit', 'rt unit', 'per'], ['rate unit', 'rt unit'])
+
+        rate_exclude = {i for i in (idx_runit, idx_qunit) if i is not None}
+        # Avoid matching 'buy rt' (brokerage) when looking for deal rate
+        for i, h in enumerate(headers):
+            if h in ('buy rt', 'sauda rt', 'brk amt'):
+                rate_exclude.add(i)
+        idx_rate = find_col(
+            ['rate', 'sel rt', 'sell rate', 'sale rate', 'sauda rate', 'deal rate', 'price', 'bhav', 'ભાવ'],
+            ['sel rt', 'sell rate', 'sale rate', 'sauda rate', 'deal rate', 'rate', 'price', 'bhav', 'ભાવ'],
+            7,
+            exclude=rate_exclude,
+        )
+        idx_vatav = find_col(['vatav', 'vatav %', 'vatav percent', 'discount', 'વટાવ'], ['vatav', 'વટાવ'])
+        idx_status = find_col(['status', 'delivery status', 'delivery', 'સ્થિતિ'], ['status', 'delivery', 'સ્થિતિ'])
+        idx_brand = find_col(['brand', 'packaging', 'packing type'], ['brand', 'packaging'])
+        idx_note = find_col(['note', 'notes', 'remark', 'remarks'], ['note', 'remark'])
+        idx_sel_brk = find_col(['buy rt', 'seller brokerage'], [])
+        idx_buy_brk = find_col(['brk amt', 'buyer brokerage'], [])
+        idx_total_brk = find_col(['sauda rt', 'total brokerage', 'brokerage'], [])
+
+        # Preload Contacts & Products in memory for fast bulk import
+        mill_cache = {}
+        buyer_cache = {}
+        any_contact_cache = {}
+        for c in Contact.objects.all():
+            key = c.name.strip().lower()
+            any_contact_cache.setdefault(key, c)
+            if c.party_type == 'COMPANY_MILL':
+                mill_cache.setdefault(key, c)
+            elif c.party_type == 'BUYER':
+                buyer_cache.setdefault(key, c)
+
+        product_cache = {p.name.strip().lower(): p for p in Product.objects.all()}
+
+        # Precompute sequential deal_number prefix
+        date_prefix = timezone.now().strftime('%Y%m%d')
+        last_deal = Deal.objects.filter(deal_number__startswith=f'SD-{date_prefix}').order_by('-deal_number').first()
+        if last_deal and last_deal.deal_number:
+            try:
+                next_seq = int(last_deal.deal_number.split('-')[-1]) + 1
+            except Exception:
+                next_seq = Deal.objects.filter(deal_number__startswith=f'SD-{date_prefix}').count() + 1
+        else:
+            next_seq = 1
+
+        def clean_num(s):
+            return re.sub(r'[^\d.\-]', '', str(s or '').replace(',', ''))
+
+        summary_markers = {'grand total', 'total', 'sub total', 'subtotal', 'page total'}
         created_count = 0
+        skipped_count = 0
         errors = []
 
-        for row_num, row in enumerate(rows[1:], start=2):
-            if not any(str(c).strip() for c in row):
-                continue
+        with transaction.atomic():
+            for offset, row in enumerate(data_rows):
+                row_num = header_idx + 2 + offset
+                if not any(str(c).strip() for c in row):
+                    continue
 
-            def cell(idx, default=''):
-                if idx is None or idx >= len(row):
-                    return default
-                return str(row[idx]).strip()
+                def cell(idx, default=''):
+                    if idx is None or idx >= len(row):
+                        return default
+                    return str(row[idx]).strip()
 
-            mill_name = cell(idx_mill)
-            buyer_name = cell(idx_buyer)
-            prod_name = cell(idx_prod)
-            qty_raw = cell(idx_qty, '0')
-            rate_raw = cell(idx_rate, '0')
+                first_cell_lower = cell(0).lower()
+                if first_cell_lower in summary_markers:
+                    skipped_count += 1
+                    continue
 
-            if not mill_name or not buyer_name or not prod_name:
-                errors.append(f"Row {row_num}: Missing Mill, Buyer, or Product name.")
-                continue
+                mill_name = cell(idx_mill)
+                buyer_name = cell(idx_buyer)
+                prod_name = cell(idx_prod)
 
-            try:
-                qty_val = int(float(qty_raw.replace(',', '') or 0))
-                rate_val = Decimal(rate_raw.replace(',', '') or '0')
-                vatav_val = Decimal(cell(idx_vatav, '0').replace('%', '').strip() or '0')
-            except (ValueError, InvalidOperation):
-                errors.append(f"Row {row_num}: Invalid numeric value for quantity/rate/vatav.")
-                continue
+                if not mill_name and not buyer_name and not prod_name:
+                    skipped_count += 1
+                    continue
 
-            if qty_val <= 0:
-                errors.append(f"Row {row_num}: Quantity must be greater than 0.")
-                continue
+                if not mill_name or not buyer_name or not prod_name:
+                    errors.append(f"Row {row_num}: Missing Mill, Buyer, or Product name.")
+                    continue
 
-            deal_date = _parse_deal_date(cell(idx_date))
-            q_unit = cell(idx_qunit, 'BAG').upper()
-            q_unit = 'MAN' if q_unit in ('MAN', 'મણ') else 'BAG'
-            r_unit = cell(idx_runit, q_unit).upper()
-            r_unit = 'MAN' if r_unit in ('MAN', 'મણ') else 'BAG'
-            city_val = cell(idx_city)
-            status_raw = cell(idx_status, 'Pending')
-            dp_status = 'Done' if status_raw.lower() in ('done', 'completed', 'delivered', 'પૂર્ણ') else 'Pending'
+                if (
+                    mill_name.lower() in summary_markers
+                    or buyer_name.lower() in summary_markers
+                    or prod_name.lower() in summary_markers
+                ):
+                    skipped_count += 1
+                    continue
 
-            # Match or create Mill Contact
-            mill_contact = Contact.objects.filter(name__iexact=mill_name, party_type='COMPANY_MILL').first()
-            if not mill_contact:
-                mill_contact = Contact.objects.filter(name__iexact=mill_name).first()
-            if not mill_contact:
-                mill_contact = Contact.objects.create(name=mill_name, party_type='COMPANY_MILL')
+                sel_per_raw = cell(idx_qunit, '').upper()
+                bags_raw = cell(idx_bags, '')
+                qty_raw = cell(idx_qty, '')
 
-            # Match or create Buyer Contact
-            buyer_contact = Contact.objects.filter(name__iexact=buyer_name, party_type='BUYER').first()
-            if not buyer_contact:
-                buyer_contact = Contact.objects.filter(name__iexact=buyer_name).first()
-            if not buyer_contact:
-                buyer_contact = Contact.objects.create(name=buyer_name, party_type='BUYER', city=city_val)
+                # Choose Bags vs Qty intelligently
+                if idx_bags is not None and bags_raw and sel_per_raw not in ('QTY', 'MAN', 'મણ'):
+                    chosen_qty_raw = bags_raw
+                elif qty_raw:
+                    chosen_qty_raw = qty_raw
+                else:
+                    chosen_qty_raw = bags_raw or '0'
 
-            # Match or create Product
-            product = Product.objects.filter(name__iexact=prod_name).first()
-            if not product:
-                product = Product.objects.create(name=prod_name, is_active=True)
+                rate_raw = cell(idx_rate, '0')
+                vatav_raw = cell(idx_vatav, '0')
 
-            gross_amt = (Decimal(qty_val) * rate_val) if q_unit == r_unit else None
+                try:
+                    qty_val = int(round(float(clean_num(chosen_qty_raw) or 0)))
+                    rate_val = Decimal(clean_num(rate_raw) or '0')
+                    vatav_val = Decimal(clean_num(vatav_raw) or '0')
+                except (ValueError, InvalidOperation):
+                    errors.append(f"Row {row_num}: Invalid numeric value for quantity/rate/vatav.")
+                    continue
 
-            deal = Deal.objects.create(
-                date=deal_date,
-                company_contact=mill_contact,
-                seller_name=mill_contact.name,
-                buyer_contact=buyer_contact,
-                buyer_name=buyer_contact.name,
-                buyer_city=city_val or buyer_contact.city or '',
-                product=product,
-                product_name=product.name,
-                packaging=product.packaging_type or '50 kg Bag',
-                quantity=qty_val,
-                quantity_unit=q_unit,
-                rate=rate_val,
-                rate_unit=r_unit,
-                vatav_percent=vatav_val,
-                gross_amount=gross_amt,
-                delivery_payment_status=dp_status,
-                delivery_status=dp_status,
-                payment_status=dp_status,
-                status='COMPLETED' if dp_status == 'Done' else 'BOOKED',
-            )
-            sync_deal_side_effects(deal)
-            created_count += 1
+                if qty_val <= 0:
+                    errors.append(f"Row {row_num}: Quantity must be greater than 0.")
+                    continue
+
+                deal_date = _parse_deal_date(cell(idx_date))
+                q_unit = 'MAN' if sel_per_raw in ('MAN', 'મણ') else 'BAG'
+                r_unit_raw = cell(idx_runit, '').upper() if idx_runit is not None else sel_per_raw
+                r_unit = 'MAN' if r_unit_raw in ('MAN', 'મણ') else ('BAG' if r_unit_raw else q_unit)
+                buyer_city_val = cell(idx_buyer_city)
+                seller_city_val = cell(idx_seller_city)
+                status_raw = cell(idx_status, 'Pending')
+                dp_status = 'Done' if status_raw.lower() in ('done', 'completed', 'delivered', 'પૂર્ણ') else 'Pending'
+
+                # Match or create Mill Contact (cached)
+                mill_key = mill_name.lower()
+                mill_contact = mill_cache.get(mill_key) or any_contact_cache.get(mill_key)
+                if not mill_contact:
+                    mill_contact = Contact.objects.create(
+                        name=mill_name,
+                        party_type='COMPANY_MILL',
+                        city=seller_city_val,
+                    )
+                    mill_cache[mill_key] = mill_contact
+                    any_contact_cache[mill_key] = mill_contact
+
+                # Match or create Buyer Contact (cached)
+                buyer_key = buyer_name.lower()
+                buyer_contact = buyer_cache.get(buyer_key) or any_contact_cache.get(buyer_key)
+                if not buyer_contact:
+                    buyer_contact = Contact.objects.create(
+                        name=buyer_name,
+                        party_type='BUYER',
+                        city=buyer_city_val,
+                    )
+                    buyer_cache[buyer_key] = buyer_contact
+                    any_contact_cache[buyer_key] = buyer_contact
+
+                # Match or create Product (cached)
+                prod_key = prod_name.lower()
+                product = product_cache.get(prod_key)
+                if not product:
+                    product = Product.objects.create(name=prod_name, is_active=True)
+                    product_cache[prod_key] = product
+
+                pkg_val = cell(idx_pkg)
+                brand_val = cell(idx_brand)
+                if pkg_val and brand_val:
+                    packaging_val = f"{pkg_val} kg ({brand_val})"
+                elif pkg_val:
+                    packaging_val = f"{pkg_val} kg Bag"
+                elif brand_val:
+                    packaging_val = brand_val
+                else:
+                    packaging_val = product.packaging_type or '50 kg Bag'
+
+                # Optional brokerage fields from Excel
+                brk_total = Decimal('0.00')
+                brk_rate = Decimal('5.00')
+                brk_from = 'SELLER'
+                try:
+                    t_brk_str = clean_num(cell(idx_total_brk))
+                    s_brk_str = clean_num(cell(idx_sel_brk))
+                    b_brk_str = clean_num(cell(idx_buy_brk))
+                    if t_brk_str:
+                        brk_total = Decimal(t_brk_str)
+                    if s_brk_str and b_brk_str and Decimal(b_brk_str) > 0:
+                        brk_from = 'BOTH'
+                        brk_rate = Decimal(s_brk_str) + Decimal(b_brk_str)
+                    elif s_brk_str:
+                        brk_rate = Decimal(s_brk_str)
+                except (ValueError, InvalidOperation):
+                    pass
+
+                gross_amt = (Decimal(qty_val) * rate_val) if q_unit == r_unit else None
+                deal_number = f'SD-{date_prefix}-{next_seq:04d}'
+                next_seq += 1
+
+                Deal.objects.create(
+                    deal_number=deal_number,
+                    date=deal_date,
+                    company_contact=mill_contact,
+                    seller_name=mill_contact.name,
+                    buyer_contact=buyer_contact,
+                    buyer_name=buyer_contact.name,
+                    buyer_city=buyer_city_val or buyer_contact.city or '',
+                    product=product,
+                    product_name=product.name,
+                    packaging=packaging_val[:100],
+                    quantity=qty_val,
+                    quantity_unit=q_unit,
+                    rate=rate_val,
+                    rate_unit=r_unit,
+                    vatav_percent=vatav_val,
+                    gross_amount=gross_amt,
+                    brokerage_rate=brk_rate,
+                    brokerage_from=brk_from,
+                    brokerage_total=brk_total,
+                    delivery_payment_status=dp_status,
+                    delivery_status=dp_status,
+                    payment_status=dp_status,
+                    status='COMPLETED' if dp_status == 'Done' else 'BOOKED',
+                    notes=cell(idx_note),
+                )
+                created_count += 1
 
         return Response({
             'success': True,
             'imported_count': created_count,
+            'skipped_count': skipped_count,
             'errors': errors[:10],
             'message': f'{created_count} Sauda deal(s) imported successfully!'
         })
