@@ -13,6 +13,7 @@ import { PendingOrdersPage } from '@/pages/PendingOrdersPage';
 import { LeadsPage } from '@/pages/LeadsPage';
 import { ProductsPage } from '@/pages/ProductsPage';
 import { RecoveriesPage } from '@/pages/RecoveriesPage';
+import { PartyFollowupPage } from '@/pages/PartyFollowupPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -92,6 +93,9 @@ export const App: React.FC = () => {
 
               {/* Leads & Follow-up Management */}
               <Route path="leads" element={<LeadsPage />} />
+
+              {/* All Party Follow-up (Mobile & Desktop) */}
+              <Route path="followups" element={<PartyFollowupPage />} />
 
               {/* Payment Recovery & Outstanding Management */}
               <Route path="recoveries" element={<RecoveriesPage />} />

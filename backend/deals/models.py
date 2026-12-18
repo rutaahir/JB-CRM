@@ -488,7 +488,7 @@ def sync_deal_side_effects(deal):
                 'buyer_name': buyer.name,
                 'buyer_city': buyer.city or '',
                 'buyer_phone': buyer.mobile_1 or buyer.phone_office_1 or '',
-                'due_days': buyer.credit_days or 15,
+                'due_days': getattr(buyer, 'credit_days', None) or 15,
                 'billed_amount': deal.gross_amount or Decimal('0.00'),
                 'balance_amount': deal_balance,
                 'status': deal_status,

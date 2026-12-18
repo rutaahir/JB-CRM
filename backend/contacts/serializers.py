@@ -1,5 +1,46 @@
 from rest_framework import serializers
-from .models import Contact
+from .models import Contact, ContactFollowUpLog
+
+
+class ContactFollowUpLogSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ContactFollowUpLog
+        fields = [
+            'id',
+            'contact',
+            'followup_date',
+            'outcome',
+            'product_discussed',
+            'rate_discussed',
+            'notes',
+            'next_followup_date',
+            'staff_name',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'created_at']
+
+
+class ContactDropdownSerializer(serializers.ModelSerializer):
+    is_placeholder_mobile = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = Contact
+        fields = [
+            'id',
+            'code',
+            'name',
+            'party_type',
+            'contact_person_1',
+            'mobile_1',
+            'mobile_2',
+            'phone_office_1',
+            'city',
+            'area',
+            'address',
+            'gst_no',
+            'is_active',
+            'is_placeholder_mobile',
+        ]
 
 class ContactSerializer(serializers.ModelSerializer):
     code = serializers.CharField(required=False, allow_blank=True)
@@ -50,12 +91,24 @@ class ContactSerializer(serializers.ModelSerializer):
             'is_active',
             'is_test',
             'is_placeholder_mobile',
+            'last_followup_at',
+            'next_followup_date',
+            'last_followup_outcome',
+            'last_followup_note',
+            'followup_count',
             'has_deals',
             'duplicate_warning',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'is_placeholder_mobile']
+        read_only_fields = [
+            'id',
+            'created_at',
+            'updated_at',
+            'is_placeholder_mobile',
+            'last_followup_at',
+            'followup_count',
+        ]
 
     def get_has_deals(self, obj):
         return obj.has_deals()

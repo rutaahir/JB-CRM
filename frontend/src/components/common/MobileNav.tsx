@@ -34,7 +34,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
       {isOpen && (
         <div className="fixed inset-0 z-40 md:hidden bg-slate-900/60 backdrop-blur-sm transition-opacity" onClick={onClose}>
           <div
-            className="fixed inset-y-0 left-0 w-72 bg-[#062817] text-white p-4 shadow-xl flex flex-col justify-between"
+            className="fixed inset-y-0 left-0 w-72 bg-[#062817] text-white p-4 shadow-xl flex flex-col justify-between overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
@@ -236,7 +236,29 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
                   </span>
                 </NavLink>
 
-                {/* 6. Leads & Follow-up */}
+                {/* 6. All Party Follow-up (Mobile Priority) */}
+                <NavLink
+                  to="/followups"
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors',
+                      isActive
+                        ? 'bg-[#10482b] text-white font-semibold'
+                        : 'text-slate-300 hover:text-white hover:bg-[#0b3820]'
+                    )
+                  }
+                >
+                  <div className="flex items-center gap-3">
+                    <PhoneCall size={18} className="text-amber-400" />
+                    <span>All Party Follow-up</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">
+                    Parties
+                  </span>
+                </NavLink>
+
+                {/* 6.5 Leads & Follow-up */}
                 <NavLink
                   to="/leads"
                   onClick={onClose}
@@ -324,13 +346,13 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
       )}
 
       {/* Fixed Bottom Navigation Bar */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 px-2 py-1 shadow-lg">
+      <div className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 px-1.5 py-1 shadow-lg">
         <div className="flex items-center justify-around">
           <NavLink
             to="/dashboard"
             className={({ isActive }) =>
               cn(
-                'flex flex-col items-center py-1.5 px-3 rounded-lg text-[10px] font-medium transition-colors',
+                'flex flex-col items-center py-1.5 px-2 rounded-lg text-[10px] font-medium transition-colors',
                 isActive ? 'text-forest-900 font-bold' : 'text-slate-500 hover:text-slate-800'
               )
             }
@@ -338,50 +360,33 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
             {({ isActive }) => (
               <>
                 <LayoutDashboard size={18} className={cn(isActive ? 'text-forest-800 stroke-[2.5]' : 'text-slate-500')} />
-                <span className="mt-1">Dashboard</span>
+                <span className="mt-1">Home</span>
               </>
             )}
           </NavLink>
 
           <NavLink
-            to="/contacts/view"
+            to="/followups"
             className={({ isActive }) =>
               cn(
-                'flex flex-col items-center py-1.5 px-3 rounded-lg text-[10px] font-medium transition-colors',
+                'flex flex-col items-center py-1.5 px-2 rounded-lg text-[10px] font-medium transition-colors',
                 isActive ? 'text-forest-900 font-bold' : 'text-slate-500 hover:text-slate-800'
               )
             }
           >
             {({ isActive }) => (
               <>
-                <Users2 size={18} className={cn(isActive ? 'text-forest-800 stroke-[2.5]' : 'text-slate-500')} />
-                <span className="mt-1">Contact View</span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/contacts/master"
-            className={({ isActive }) =>
-              cn(
-                'flex flex-col items-center py-1.5 px-3 rounded-lg text-[10px] font-medium transition-colors',
-                isActive ? 'text-forest-900 font-bold' : 'text-slate-500 hover:text-slate-800'
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Building2 size={18} className={cn(isActive ? 'text-forest-800 stroke-[2.5]' : 'text-slate-500')} />
-                <span className="mt-1">Contact Master</span>
+                <PhoneCall size={18} className={cn(isActive ? 'text-forest-800 stroke-[2.5]' : 'text-slate-500')} />
+                <span className="mt-1">Follow-up</span>
               </>
             )}
           </NavLink>
 
           <NavLink
             to="/deals?mode=entry"
-            className={({ isActive }) =>
+            className={() =>
               cn(
-                'flex flex-col items-center py-1.5 px-3 rounded-lg text-[10px] font-medium transition-colors',
+                'flex flex-col items-center py-1.5 px-2 rounded-lg text-[10px] font-medium transition-colors',
                 location.pathname === '/deals' && location.search.includes('entry') ? 'text-forest-900 font-bold' : 'text-slate-500 hover:text-slate-800'
               )
             }
@@ -395,18 +400,35 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
           </NavLink>
 
           <NavLink
-            to="/deals"
+            to="/deals?mode=register"
             className={({ isActive }) =>
               cn(
-                'flex flex-col items-center py-1.5 px-3 rounded-lg text-[10px] font-medium transition-colors',
-                isActive && !location.search.includes('entry') ? 'text-forest-900 font-bold' : 'text-slate-500 hover:text-slate-800'
+                'flex flex-col items-center py-1.5 px-2 rounded-lg text-[10px] font-medium transition-colors',
+                isActive && !location.search.includes('entry') && !location.search.includes('targets') ? 'text-forest-900 font-bold' : 'text-slate-500 hover:text-slate-800'
               )
             }
           >
             {({ isActive }) => (
               <>
-                <FileSpreadsheet size={18} className={cn(isActive && !location.search.includes('entry') ? 'text-forest-800 stroke-[2.5]' : 'text-slate-500')} />
-                <span className="mt-1">Sauda Register</span>
+                <FileSpreadsheet size={18} className={cn(isActive && !location.search.includes('entry') && !location.search.includes('targets') ? 'text-forest-800 stroke-[2.5]' : 'text-slate-500')} />
+                <span className="mt-1">Register</span>
+              </>
+            )}
+          </NavLink>
+
+          <NavLink
+            to="/contacts/view"
+            className={({ isActive }) =>
+              cn(
+                'flex flex-col items-center py-1.5 px-2 rounded-lg text-[10px] font-medium transition-colors',
+                isActive ? 'text-forest-900 font-bold' : 'text-slate-500 hover:text-slate-800'
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <Users2 size={18} className={cn(isActive ? 'text-forest-800 stroke-[2.5]' : 'text-slate-500')} />
+                <span className="mt-1">Parties</span>
               </>
             )}
           </NavLink>

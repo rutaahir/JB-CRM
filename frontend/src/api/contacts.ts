@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { Contact, PartyType } from '@/types';
+import { Contact, ContactFollowUpLog, PartyFollowUpStats, PartyType } from '@/types';
 
 export interface ContactsResponse {
   count: number;
@@ -31,8 +31,62 @@ export const contactsApi = {
   },
 
   getAllContactsList: async (): Promise<Contact[]> => {
-    const res = await apiClient.get<any>('/contacts/?page_size=1000');
-    return Array.isArray(res.data) ? res.data : (res.data.results || []);
+    const res = await apiClient.get<Contact[]>('/contacts/dropdown/');
+    return Array.isArray(res.data) ? res.data : ((res.data as any)?.results || []);
+  },
+
+  getDropdownContacts: async (params?: {
+    party_type?: PartyType | string;
+    search?: string;
+  }): Promise<Contact[]> => {
+    const res = await apiClient.get<Contact[]>('/contacts/dropdown/', { params });
+    return Array.isArray(res.data) ? res.data : ((res.data as any)?.results || []);
+  },
+
+  getFollowUpBoard: async (params?: {
+    filter_type?: string;
+    party_type?: string;
+    city?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<ContactsResponse> => {
+    const res = await apiClient.get<ContactsResponse>('/contacts/followup-board/', { params });
+    if (Array.isArray(res.data)) {
+      return {
+        count: res.data.length,
+        next: null,
+        previous: null,
+        results: res.data,
+      };
+    }
+    return res.data;
+  },
+
+  getFollowUpStats: async (): Promise<PartyFollowUpStats> => {
+    const res = await apiClient.get<PartyFollowUpStats>('/contacts/followup-stats/');
+    return res.data;
+  },
+
+  logFollowUp: async (
+    contactId: number,
+    data: {
+      outcome: string;
+      product_discussed?: string;
+      rate_discussed?: string;
+      notes?: string;
+      next_followup_date?: string | null;
+      clear_next_date?: boolean;
+      staff_name?: string;
+    }
+  ): Promise<{ success: boolean; message: string; contact: Contact; log: ContactFollowUpLog }> => {
+    const res = await apiClient.post(`/contacts/${contactId}/log-followup/`, data);
+    return res.data;
+  },
+
+  getFollowUpHistory: async (contactId: number): Promise<ContactFollowUpLog[]> => {
+    const res = await apiClient.get<ContactFollowUpLog[]>(`/contacts/${contactId}/followup-history/`);
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   getContact: async (id: number): Promise<Contact> => {

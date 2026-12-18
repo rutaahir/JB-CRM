@@ -145,6 +145,13 @@ export const DashboardPage: React.FC = () => {
               <span>+ Sauda Entry [F6]</span>
             </button>
             <button
+              onClick={() => navigate('/followups')}
+              className="px-3.5 py-2 bg-[#0c4026] text-white border border-emerald-500/40 hover:bg-[#104e2d] rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <PhoneCall size={14} className="text-emerald-300" />
+              <span>All Party Follow-up</span>
+            </button>
+            <button
               onClick={() => navigate('/leads')}
               className="px-3.5 py-2 bg-[#0c4026] text-white border border-[#0d3f25] hover:bg-[#104e2d] rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
             >

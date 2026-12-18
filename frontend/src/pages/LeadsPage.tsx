@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   PhoneCall,
+  Phone,
   Plus,
   Search,
   Filter,
@@ -276,7 +277,17 @@ export const LeadsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/followups')}
+            className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-lg text-xs font-bold flex items-center gap-1.5 border border-amber-300 transition-colors cursor-pointer"
+            title="Switch to All Party Follow-up Board (Existing Buyers & Mills)"
+          >
+            <PhoneCall size={14} className="text-amber-700" />
+            <span>All Party Follow-up (બધી પાર્ટી)</span>
+          </button>
+
           <button
             type="button"
             onClick={() => leadsApi.exportExcel({
@@ -498,8 +509,108 @@ export const LeadsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* ─── LEADS TABLE ────────────────────────────────────────────── */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+      {/* ─── LEADS MOBILE CARD VIEW ────────────────────────────────── */}
+      <div className="md:hidden space-y-2.5">
+        {loading ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+            <RefreshCw className="animate-spin inline mr-2" size={16} /> Loading leads...
+          </div>
+        ) : leads.length === 0 ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+            No leads found matching current filters.
+          </div>
+        ) : (
+          leads.map((lead) => {
+            const isOverdue =
+              lead.next_followup_date &&
+              new Date(lead.next_followup_date) < new Date(new Date().toDateString()) &&
+              lead.status !== 'Converted to Customer' &&
+              lead.status !== 'Not Interested';
+            return (
+              <div key={lead.id} className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-[10px] font-bold text-slate-500">{lead.lead_id}</span>
+                      <span
+                        className={cn(
+                          'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase',
+                          lead.priority === 'HOT'
+                            ? 'bg-rose-100 text-rose-800'
+                            : lead.priority === 'WARM'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-100 text-slate-700'
+                        )}
+                      >
+                        {lead.priority}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                        {lead.status}
+                      </span>
+                    </div>
+                    <p className="font-bold text-sm text-slate-900 mt-1">{lead.party_name}</p>
+                    <p className="text-[11px] text-slate-600">
+                      📞 {lead.mobile_number} {lead.city_village ? `• ${lead.city_village}` : ''}
+                    </p>
+                  </div>
+                  {lead.next_followup_date && (
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded text-[10px] font-bold shrink-0',
+                        isOverdue ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'
+                      )}
+                    >
+                      {lead.next_followup_date}
+                    </span>
+                  )}
+                </div>
+
+                {lead.remarks && (
+                  <p className="text-[11px] text-slate-600 bg-slate-50 rounded-lg p-2 border border-slate-100">
+                    {lead.remarks}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-slate-100">
+                  <a
+                    href={`tel:${(lead.mobile_number || '').replace(/[^\d+]/g, '')}`}
+                    className="py-1.5 bg-sky-50 text-sky-800 border border-sky-200 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1"
+                  >
+                    <Phone size={12} /> Call
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => handleWhatsAppLead(lead)}
+                    className="py-1.5 bg-emerald-600 text-white rounded-lg font-bold text-[11px] flex items-center justify-center gap-1"
+                  >
+                    <MessageCircle size={12} /> WA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenLogCall(lead)}
+                    className="py-1.5 bg-[#1b4332] text-white rounded-lg font-bold text-[11px] flex items-center justify-center gap-1"
+                  >
+                    <PhoneForwarded size={12} /> Log
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedLeadForHistory(lead);
+                      setIsHistoryModalOpen(true);
+                    }}
+                    className="py-1.5 bg-slate-100 text-slate-700 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1"
+                  >
+                    <History size={12} /> Hist
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* ─── LEADS TABLE (DESKTOP) ───────────────────────────────────── */}
+      <div className="hidden md:block bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>

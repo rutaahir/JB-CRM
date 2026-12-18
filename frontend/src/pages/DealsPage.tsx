@@ -34,6 +34,7 @@ import { contactsApi } from '@/api/contacts';
 import { apiClient } from '@/api/client';
 import { Deal, Contact, Product } from '@/types';
 import { cn, formatWhatsAppUrl } from '@/lib/utils';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import {
   ContractNoteOptions,
   printContractNote,
@@ -47,6 +48,8 @@ interface SearchableContactSelectProps {
   onChange: (id: string) => void;
   placeholder: string;
   dataTestId?: string;
+  allowClear?: boolean;
+  clearLabel?: string;
 }
 
 const SearchableContactSelect: React.FC<SearchableContactSelectProps> = ({
@@ -55,69 +58,138 @@ const SearchableContactSelect: React.FC<SearchableContactSelectProps> = ({
   onChange,
   placeholder,
   dataTestId,
+  allowClear = false,
+  clearLabel = 'All',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const selectedContact = contacts.find((c) => c.id.toString() === value);
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: Event) => {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
         setIsOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => {
+        inputRef.current?.focus();
+      }, 20);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
+
   const filtered = contacts.filter((c) => {
-    const q = query.toLowerCase();
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
     return (
       (c.name && c.name.toLowerCase().includes(q)) ||
       (c.code && c.code.toLowerCase().includes(q)) ||
-      (c.city && c.city.toLowerCase().includes(q))
+      (c.city && c.city.toLowerCase().includes(q)) ||
+      (c.area && c.area.toLowerCase().includes(q)) ||
+      (c.mobile_1 && c.mobile_1.toLowerCase().includes(q)) ||
+      (c.mobile_2 && c.mobile_2.toLowerCase().includes(q)) ||
+      (c.contact_person_1 && c.contact_person_1.toLowerCase().includes(q))
     );
   });
 
   return (
     <div ref={wrapperRef} data-testid={dataTestId} className="relative w-full">
       <div
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 bg-white text-slate-800 rounded flex items-center justify-between cursor-pointer focus-within:ring-1 focus-within:ring-[#1b4332]"
+        role="combobox"
+        aria-expanded={isOpen}
+        tabIndex={0}
+        onClick={() => setIsOpen((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setIsOpen((prev) => !prev);
+          } else if (e.key === 'Escape') {
+            setIsOpen(false);
+          }
+        }}
+        className="w-full px-3 py-2 sm:py-1.5 text-xs font-semibold border border-slate-300 bg-white text-slate-800 rounded flex items-center justify-between gap-2 cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#1b4332]"
       >
-        <span className={selectedContact ? 'text-slate-900 font-bold' : 'text-slate-400'}>
+        <span className={cn('truncate', selectedContact ? 'text-slate-900 font-bold' : 'text-slate-400')}>
           {selectedContact
-            ? `${selectedContact.code} - ${selectedContact.name} ${selectedContact.city ? `(${selectedContact.city})` : ''}`
+            ? `${selectedContact.code} - ${selectedContact.name}${selectedContact.city ? ` (${selectedContact.city})` : ''}`
             : placeholder}
         </span>
-        <span className="text-[10px] text-slate-400">▼</span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {allowClear && selectedContact && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange('');
+                setQuery('');
+              }}
+              className="text-slate-400 hover:text-rose-600 p-0.5 rounded"
+              title="Clear selection"
+            >
+              <X size={12} />
+            </button>
+          )}
+          <span className="text-[10px] text-slate-400">▼</span>
+        </div>
       </div>
 
       {isOpen && (
-        <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-slate-300 rounded-lg shadow-xl overflow-hidden max-h-60 flex flex-col">
+        <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-slate-300 rounded-lg shadow-xl overflow-hidden max-h-64 flex flex-col">
           <div className="p-2 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5">
             <Search size={13} className="text-slate-400 shrink-0" />
             <input
+              ref={inputRef}
               type="text"
-              autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Type code, name or station to filter..."
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setIsOpen(false);
+                } else if (e.key === 'Enter' && filtered.length > 0) {
+                  e.preventDefault();
+                  onChange(filtered[0].id.toString());
+                  setIsOpen(false);
+                  setQuery('');
+                }
+              }}
+              placeholder="Search code, name, city or mobile..."
               className="w-full text-xs bg-transparent border-none outline-none font-medium text-slate-800 placeholder-slate-400"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="text-slate-400 hover:text-slate-600 text-xs px-1"
+                className="text-slate-400 hover:text-slate-600 text-xs px-1 cursor-pointer"
               >
                 ✕
               </button>
             )}
           </div>
           <div className="overflow-y-auto divide-y divide-slate-100 flex-1">
+            {allowClear && (
+              <div
+                onClick={() => {
+                  onChange('');
+                  setIsOpen(false);
+                  setQuery('');
+                }}
+                className={cn(
+                  'px-3 py-2 text-xs cursor-pointer hover:bg-slate-50 font-semibold text-slate-600',
+                  !value && 'bg-emerald-50/60 text-emerald-900 font-bold'
+                )}
+              >
+                {clearLabel}
+              </div>
+            )}
             {filtered.length === 0 ? (
               <div className="p-3 text-center text-xs text-slate-400">No matching contacts found</div>
             ) : (
@@ -131,17 +203,22 @@ const SearchableContactSelect: React.FC<SearchableContactSelectProps> = ({
                     setQuery('');
                   }}
                   className={cn(
-                    'px-3 py-2 text-xs cursor-pointer hover:bg-emerald-50 flex items-center justify-between transition-colors',
+                    'px-3 py-2.5 sm:py-2 text-xs cursor-pointer hover:bg-emerald-50 flex items-center justify-between gap-2 transition-colors',
                     c.id.toString() === value ? 'bg-emerald-50/80 font-bold text-emerald-900' : 'text-slate-800'
                   )}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-[11px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-600 shrink-0">
                       {c.code}
                     </span>
-                    <span>{c.name}</span>
+                    <span className="truncate">{c.name}</span>
                   </div>
-                  {c.city && <span className="text-[10px] text-slate-400 font-normal">{c.city}</span>}
+                  <div className="flex items-center gap-2 shrink-0 text-[10px] text-slate-400 font-normal">
+                    {c.mobile_1 && !c.is_placeholder_mobile && (
+                      <span className="font-mono hidden sm:inline">{c.mobile_1}</span>
+                    )}
+                    {c.city && <span>{c.city}</span>}
+                  </div>
                 </div>
               ))
             )}
@@ -152,10 +229,203 @@ const SearchableContactSelect: React.FC<SearchableContactSelectProps> = ({
   );
 };
 
+interface SearchableProductSelectProps {
+  products: Product[];
+  value: string;
+  onChange: (id: string) => void;
+  placeholder: string;
+  dataTestId?: string;
+  onAddNew?: () => void;
+  allowClear?: boolean;
+  clearLabel?: string;
+}
+
+const SearchableProductSelect: React.FC<SearchableProductSelectProps> = ({
+  products,
+  value,
+  onChange,
+  placeholder,
+  dataTestId,
+  onAddNew,
+  allowClear = false,
+  clearLabel = 'All Products',
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const selectedProduct = products.find((p) => p.id.toString() === value);
+
+  useEffect(() => {
+    const handleClickOutside = (e: Event) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => {
+        inputRef.current?.focus();
+      }, 20);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
+
+  const filtered = products.filter((p) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (p.name && p.name.toLowerCase().includes(q)) ||
+      (p.brand && p.brand.toLowerCase().includes(q)) ||
+      (p.notes && p.notes.toLowerCase().includes(q))
+    );
+  });
+
+  return (
+    <div ref={wrapperRef} data-testid={dataTestId} className="relative w-full">
+      <div
+        role="combobox"
+        aria-expanded={isOpen}
+        tabIndex={0}
+        onClick={() => setIsOpen((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setIsOpen((prev) => !prev);
+          } else if (e.key === 'Escape') {
+            setIsOpen(false);
+          }
+        }}
+        className="w-full px-3 py-2 sm:py-1.5 text-xs font-semibold border border-slate-300 bg-white text-slate-800 rounded flex items-center justify-between gap-2 cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#1b4332]"
+      >
+        <span className={cn('truncate', selectedProduct ? 'text-slate-900 font-bold' : 'text-slate-400')}>
+          {selectedProduct
+            ? `${selectedProduct.name}${selectedProduct.xfactory_rate ? ` (Ex-Fac: ₹${selectedProduct.xfactory_rate})` : ''}`
+            : placeholder}
+        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {allowClear && selectedProduct && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange('');
+                setQuery('');
+              }}
+              className="text-slate-400 hover:text-rose-600 p-0.5 rounded"
+              title="Clear selection"
+            >
+              <X size={12} />
+            </button>
+          )}
+          <span className="text-[10px] text-slate-400">▼</span>
+        </div>
+      </div>
+
+      {isOpen && (
+        <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-slate-300 rounded-lg shadow-xl overflow-hidden max-h-64 flex flex-col">
+          <div className="p-2 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5">
+            <Search size={13} className="text-slate-400 shrink-0" />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setIsOpen(false);
+                } else if (e.key === 'Enter' && filtered.length > 0) {
+                  e.preventDefault();
+                  onChange(filtered[0].id.toString());
+                  setIsOpen(false);
+                  setQuery('');
+                }
+              }}
+              placeholder="Type product name to search..."
+              className="w-full text-xs bg-transparent border-none outline-none font-medium text-slate-800 placeholder-slate-400"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="text-slate-400 hover:text-slate-600 text-xs px-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <div className="overflow-y-auto divide-y divide-slate-100 flex-1">
+            {allowClear && (
+              <div
+                onClick={() => {
+                  onChange('');
+                  setIsOpen(false);
+                  setQuery('');
+                }}
+                className={cn(
+                  'px-3 py-2 text-xs cursor-pointer hover:bg-slate-50 font-semibold text-slate-600',
+                  !value && 'bg-emerald-50/60 text-emerald-900 font-bold'
+                )}
+              >
+                {clearLabel}
+              </div>
+            )}
+            {filtered.length === 0 ? (
+              <div className="p-3 text-center text-xs text-slate-400">No matching products found</div>
+            ) : (
+              filtered.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => {
+                    onChange(p.id.toString());
+                    setIsOpen(false);
+                    setQuery('');
+                  }}
+                  className={cn(
+                    'px-3 py-2.5 sm:py-2 text-xs cursor-pointer hover:bg-emerald-50 flex items-center justify-between gap-2 transition-colors',
+                    p.id.toString() === value ? 'bg-emerald-50/80 font-bold text-emerald-900' : 'text-slate-800'
+                  )}
+                >
+                  <span className="truncate font-semibold">{p.name}</span>
+                  {p.xfactory_rate ? (
+                    <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">
+                      ₹{p.xfactory_rate}
+                    </span>
+                  ) : null}
+                </div>
+              ))
+            )}
+          </div>
+          {onAddNew && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                onAddNew();
+              }}
+              className="w-full px-3 py-2 text-left text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-t border-emerald-200 cursor-pointer flex items-center gap-1.5"
+            >
+              <Plus size={13} />
+              <span>+ નવી પ્રોડક્ટ ઉમેરો (+ Add New Product)...</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const DealsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const modeParam = searchParams.get('mode');
+  const searchQueryParam = searchParams.get('search') || '';
+  const prefillBuyerId = searchParams.get('buyer_id') || '';
 
   // Tab state: 'ENTRY' (F6), 'REGISTER' (F7), or 'TARGETS'
   const [activeTab, setActiveTab] = useState<'ENTRY' | 'REGISTER' | 'TARGETS'>(
@@ -173,13 +443,22 @@ export const DealsPage: React.FC = () => {
   }, [modeParam]);
 
   // Sauda Register filters
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(searchQueryParam);
   const [filterParty, setFilterParty] = useState('');
   const [filterCompany, setFilterCompany] = useState('');
   const [filterProduct, setFilterProduct] = useState('');
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
+
+  // Deal pending deletion (ConfirmDialog)
+  const [dealToDelete, setDealToDelete] = useState<Deal | null>(null);
+
+  useEffect(() => {
+    if (searchQueryParam) {
+      setSearchTerm(searchQueryParam);
+    }
+  }, [searchQueryParam]);
 
   // Manage Products Modal
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -191,7 +470,7 @@ export const DealsPage: React.FC = () => {
   // Form state for Sauda Entry (Single Delivery / Payment field + Vatav %)
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
-    buyer_contact_id: '',
+    buyer_contact_id: prefillBuyerId,
     company_contact_id: '',
     product_id: '',
     rate: '',
@@ -201,6 +480,12 @@ export const DealsPage: React.FC = () => {
     vatav_percent: '0',
     delivery_payment_status: 'Pending',
   });
+
+  useEffect(() => {
+    if (prefillBuyerId) {
+      setFormData((prev) => ({ ...prev, buyer_contact_id: prefillBuyerId }));
+    }
+  }, [prefillBuyerId]);
 
   const [saving, setSaving] = useState(false);
 
@@ -298,14 +583,16 @@ export const DealsPage: React.FC = () => {
     }
   };
 
-  // Fetch contacts (Party Master)
-  const { data: contactsData } = useQuery({
+  // Fetch all active contacts (Party Master) via unpaginated dropdown endpoint so search always finds every party
+  const { data: dropdownContacts = [] } = useQuery({
     queryKey: ['contacts-dropdown-deals'],
-    queryFn: () => contactsApi.getContacts({ page_size: 500, is_active: true }),
+    queryFn: () => contactsApi.getDropdownContacts(),
   });
 
-  const millContacts = contactsData?.results?.filter((c) => c.party_type === 'COMPANY_MILL') || [];
-  const buyerContacts = contactsData?.results?.filter((c) => c.party_type === 'BUYER') || [];
+  const millContacts = dropdownContacts.filter(
+    (c) => c.party_type === 'COMPANY_MILL' || (c.party_type as any) === 'SELLER'
+  );
+  const buyerContacts = dropdownContacts.filter((c) => c.party_type === 'BUYER');
 
   // Fetch products
   const { data: productsData, refetch: refetchProducts } = useQuery({
@@ -361,7 +648,15 @@ export const DealsPage: React.FC = () => {
     mutationFn: (id: number) => dealsApi.deleteDeal(id),
     onSuccess: () => {
       toast.success('Sauda deal deleted successfully');
+      setDealToDelete(null);
       queryClient.invalidateQueries({ queryKey: ['deals-register'] });
+      queryClient.invalidateQueries({ queryKey: ['deals-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['party-targets'] });
+      queryClient.invalidateQueries({ queryKey: ['party-mappings'] });
+      queryClient.invalidateQueries({ queryKey: ['pending-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-party-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-bills'] });
+      queryClient.invalidateQueries({ queryKey: ['recoveries-stats'] });
     },
     onError: () => toast.error('Failed to delete deal'),
   });
@@ -734,14 +1029,14 @@ export const DealsPage: React.FC = () => {
                     *Product:
                   </label>
                   <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                    <select
-                      data-testid="product-select"
-                      value={formData.product_id}
-                      onChange={(e) => {
-                        if (e.target.value === '__add_new__') {
-                          setIsProductModalOpen(true);
-                        } else {
-                          const pId = e.target.value;
+                    <div className="flex-1">
+                      <SearchableProductSelect
+                        dataTestId="product-select"
+                        products={activeProducts}
+                        value={formData.product_id}
+                        placeholder="-- Select or type to search Product --"
+                        onAddNew={() => setIsProductModalOpen(true)}
+                        onChange={(pId) => {
                           const found = products.find((p) => p.id.toString() === pId);
                           const defaultRate =
                             found?.rate_type === 'FOR' && Number(found?.for_rate || 0) > 0
@@ -758,21 +1053,9 @@ export const DealsPage: React.FC = () => {
                             rate_unit: (found?.price_unit as any) || prev.rate_unit || 'BAG',
                             vatav_percent: found?.vatav_percent !== undefined ? String(found.vatav_percent) : prev.vatav_percent,
                           }));
-                        }
-                      }}
-                      className="flex-1 px-3 py-1.5 text-xs font-semibold border border-slate-300 bg-white text-slate-800 rounded focus:ring-1 focus:ring-[#1b4332] focus:outline-none"
-                      required
-                    >
-                      <option value="">-- Select Commodity Product --</option>
-                      {activeProducts.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} {p.xfactory_rate ? `(Ex-Fac: ₹${p.xfactory_rate})` : ''}
-                        </option>
-                      ))}
-                      <option value="__add_new__" className="text-emerald-700 font-bold bg-emerald-50">
-                        + નવી પ્રોડક્ટ ઉમેરો (+ Add New Product)...
-                      </option>
-                    </select>
+                        }}
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={() => setIsProductModalOpen(true)}
@@ -983,52 +1266,40 @@ export const DealsPage: React.FC = () => {
               {/* Buyer / Party Filter */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Buyer Party:</label>
-                <select
+                <SearchableContactSelect
+                  contacts={buyerContacts}
                   value={filterParty}
-                  onChange={(e) => setFilterParty(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                >
-                  <option value="">All Buyers</option>
-                  {buyerContacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFilterParty}
+                  placeholder="All Buyers"
+                  allowClear
+                  clearLabel="All Buyers"
+                />
               </div>
 
               {/* Company / Mill Filter */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Company / Mill:</label>
-                <select
+                <SearchableContactSelect
+                  contacts={millContacts}
                   value={filterCompany}
-                  onChange={(e) => setFilterCompany(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                >
-                  <option value="">All Mills / Companies</option>
-                  {millContacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFilterCompany}
+                  placeholder="All Mills / Companies"
+                  allowClear
+                  clearLabel="All Mills / Companies"
+                />
               </div>
 
               {/* Product Filter */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Product:</label>
-                <select
+                <SearchableProductSelect
+                  products={products}
                   value={filterProduct}
-                  onChange={(e) => setFilterProduct(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                >
-                  <option value="">All Products</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFilterProduct}
+                  placeholder="All Products"
+                  allowClear
+                  clearLabel="All Products"
+                />
               </div>
 
               {/* Status Filter */}
@@ -1066,9 +1337,141 @@ export const DealsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Sauda Register Table */}
+          {/* Sauda Register Mobile Card View */}
+          <div className="md:hidden space-y-3">
+            {dealsLoading ? (
+              <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                <div className="w-7 h-7 border-2 border-emerald-500/20 border-t-emerald-600 rounded-full animate-spin mx-auto mb-2" />
+                Loading Sauda Register...
+              </div>
+            ) : dealsList.length === 0 ? (
+              <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                No Sauda Deals match your filter criteria.
+              </div>
+            ) : (
+              dealsList.map((deal) => {
+                const cName =
+                  deal.company_contact_name ||
+                  (deal as any).company_contact?.name ||
+                  deal.seller_name ||
+                  '-';
+                const bName =
+                  deal.buyer_contact_name ||
+                  (deal as any).buyer_contact?.name ||
+                  deal.buyer_name ||
+                  '-';
+                const bCity = deal.buyer_city ? ` (${deal.buyer_city})` : '';
+                const pName = deal.product_name_display || deal.product_name || '-';
+                const moNum = deal.mill_order_number || `MO-${deal.deal_number}`;
+                const statusVal = deal.delivery_payment_status || deal.delivery_status || deal.status || 'Pending';
+                const unitsMatch = deal.rate_unit === deal.quantity_unit;
+                const hasGross = unitsMatch && deal.gross_amount !== null && deal.gross_amount !== undefined && !isNaN(Number(deal.gross_amount));
+
+                return (
+                  <div key={deal.id} className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-[#1b4332]">{deal.deal_number}</span>
+                        <div className="text-[11px] text-slate-400">{deal.date} • {moNum}</div>
+                      </div>
+                      <select
+                        value={statusVal === 'Done' || statusVal === 'Completed' || statusVal === 'DELIVERED' ? 'Done' : 'Pending'}
+                        onChange={(e) => handleStatusChange(deal.id, e.target.value)}
+                        className={cn(
+                          'px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer outline-none',
+                          statusVal === 'Done' || statusVal === 'Completed' || statusVal === 'DELIVERED'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                        )}
+                      >
+                        <option value="Pending">⏳ Pending</option>
+                        <option value="Done">✓ Done</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1 bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">Buyer:</span>
+                        <span className="font-bold text-slate-900 text-right">{bName}{bCity}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">Mill:</span>
+                        <span className="font-semibold text-slate-700 text-right">{cName}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">Product:</span>
+                        <span className="font-semibold text-slate-800 text-right">{pName}</span>
+                      </div>
+                      <div className="flex justify-between gap-2 pt-1 border-t border-slate-200/70">
+                        <span className="font-bold text-slate-800">{deal.quantity} {deal.quantity_unit || 'BAG'} @ ₹{deal.rate} / {deal.rate_unit || 'BAG'}</span>
+                        <span className="font-black text-emerald-800">
+                          {hasGross ? `₹${Number(deal.gross_amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : 'Mixed units'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 pt-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const buyerObj = buyerContacts.find((c) => c.id === deal.buyer_contact);
+                            const millObj = millContacts.find((c) => c.id === deal.company_contact);
+                            const productObj = products.find((p) => p.id === deal.product);
+                            printContractNote({ deal, buyer: buyerObj, mill: millObj, product: productObj });
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 font-bold text-[11px] inline-flex items-center gap-1"
+                        >
+                          <Printer size={12} /> Print
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const buyerObj = buyerContacts.find((c) => c.id === deal.buyer_contact);
+                            const millObj = millContacts.find((c) => c.id === deal.company_contact);
+                            const productObj = products.find((p) => p.id === deal.product);
+                            handleDownloadContractPdf({ deal, buyer: buyerObj, mill: millObj, product: productObj });
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-[11px] inline-flex items-center gap-1"
+                        >
+                          <Download size={12} /> PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const buyerObj = buyerContacts.find((c) => c.id === deal.buyer_contact);
+                            const millObj = millContacts.find((c) => c.id === deal.company_contact);
+                            const productObj = products.find((p) => p.id === deal.product);
+                            const msg =
+                              deal.whatsapp_message_buyer ||
+                              `*JALARAM BROKERS - SAUDA CONFIRMATION*\nSauda No: ${deal.deal_number}\nDate: ${deal.date}\nProduct: ${pName}\nQty: ${deal.quantity} ${deal.quantity_unit || 'BAG'}\nRate: ₹${deal.rate} / ${deal.rate_unit || 'BAG'}`;
+                            const phone = deal.buyer_mobile || (deal as any).buyer_contact?.mobile_1 || buyerObj?.mobile_1 || '';
+                            handleShareContractWhatsApp({ deal, buyer: buyerObj, mill: millObj, product: productObj, phone, message: msg, partyLabel: 'Buyer' });
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px] inline-flex items-center gap-1"
+                        >
+                          <MessageCircle size={12} /> Send
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`delete-deal-mobile-${deal.id}`}
+                        onClick={() => setDealToDelete(deal)}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                        title="Delete Sauda Deal"
+                      >
+                        <Trash2 size={12} /> Delete
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Sauda Register Table (Desktop) */}
           <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase tracking-wider text-[11px]">
@@ -1081,7 +1484,7 @@ export const DealsPage: React.FC = () => {
                     <th className="py-3 px-3 text-right">Gross Amount</th>
                     <th className="py-3 px-3 text-center">Mill Order #</th>
                     <th className="py-3 px-3 text-center">Status</th>
-                    <th className="py-3 px-3 text-center">WhatsApp</th>
+                    <th className="py-3 px-3 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1236,6 +1639,16 @@ export const DealsPage: React.FC = () => {
                               >
                                 <MessageCircle size={14} className="text-emerald-600" />
                                 Send
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`delete-deal-${deal.id}`}
+                                onClick={() => setDealToDelete(deal)}
+                                className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-1.5 py-1 rounded inline-flex items-center gap-1 font-bold text-[11px] cursor-pointer transition-colors"
+                                title="Delete Sauda Deal"
+                              >
+                                <Trash2 size={14} />
+                                Delete
                               </button>
                             </div>
                           </td>
@@ -1580,20 +1993,26 @@ export const DealsPage: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Buyer Party (વેપારીનું નામ)*
                   </label>
-                  <select
-                    disabled={Boolean(targetFormData.id)}
-                    value={targetFormData.buyer_contact}
-                    onChange={(e) => setTargetFormData({ ...targetFormData, buyer_contact: e.target.value })}
-                    className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1b4332] disabled:bg-slate-100"
-                    required
-                  >
-                    <option value="">Select Buyer Contact...</option>
-                    {buyerContacts.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.code} - {c.name} {c.city ? `(${c.city})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                  {targetFormData.id ? (
+                    <select
+                      disabled
+                      value={targetFormData.buyer_contact}
+                      className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-slate-100 text-slate-900"
+                    >
+                      {buyerContacts.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.code} - {c.name} {c.city ? `(${c.city})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <SearchableContactSelect
+                      contacts={buyerContacts}
+                      value={targetFormData.buyer_contact}
+                      onChange={(id) => setTargetFormData({ ...targetFormData, buyer_contact: id })}
+                      placeholder="-- Type to search Buyer Contact --"
+                    />
+                  )}
                 </div>
 
                 <div>
@@ -2221,6 +2640,30 @@ export const DealsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Delete Sauda Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={Boolean(dealToDelete)}
+        onClose={() => !deleteMutation.isPending && setDealToDelete(null)}
+        onConfirm={() => {
+          if (dealToDelete) {
+            deleteMutation.mutate(dealToDelete.id);
+          }
+        }}
+        isLoading={deleteMutation.isPending}
+        title="Sauda Delete કરો (Delete Sauda Deal)"
+        confirmText="Yes, Delete Sauda"
+        cancelText="Cancel"
+        message={
+          dealToDelete
+            ? `Are you sure you want to delete Sauda #${dealToDelete.deal_number} (${
+                dealToDelete.buyer_contact_name || dealToDelete.buyer_name || 'Buyer'
+              } — ${dealToDelete.product_name_display || dealToDelete.product_name || 'Product'}, ${
+                dealToDelete.quantity
+              } ${dealToDelete.quantity_unit || 'BAG'})? Its linked Mill Order, Pending Order, and Target actuals will also be updated.`
+            : ''
+        }
+      />
     </div>
   );
 };

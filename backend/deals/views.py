@@ -217,7 +217,86 @@ class DealViewSet(viewsets.ModelViewSet):
     serializer_class = DealSerializer
     permission_classes = [permissions.IsAuthenticated]
     pagination_class = DealPagination
-    search_fields = ['deal_number', 'seller_name', 'buyer_name', 'product_name', 'buyer_city']
+    search_fields = [
+        'deal_number',
+        'seller_name',
+        'buyer_name',
+        'product_name',
+        'buyer_city',
+        'company_contact__name',
+        'company_contact__code',
+        'buyer_contact__name',
+        'buyer_contact__code',
+        'buyer_contact__city',
+        'product__name',
+        'mill_order__order_number',
+    ]
+
+    def perform_destroy(self, instance):
+        """
+        Delete a Sauda Deal cleanly and roll back / recalculate linked records
+        (PendingOrder, RecoveryRecord, PartyProductMapping, PartyProductTarget).
+        """
+        buyer_contact = instance.buyer_contact
+        product = instance.product
+        deal_date = instance.date
+        deal_unit = instance.quantity_unit or 'BAG'
+
+        with transaction.atomic():
+            # Remove auto-generated PendingOrder and RecoveryRecord linked to this deal
+            PendingOrder.objects.filter(deal=instance).delete()
+            try:
+                from recoveries.models import RecoveryRecord
+                RecoveryRecord.objects.filter(deal=instance).delete()
+            except Exception:
+                pass
+
+            instance.delete()
+
+            # Recalculate PartyProductMapping and PartyProductTarget if linked
+            if buyer_contact and product:
+                remaining_deals = Deal.objects.filter(
+                    buyer_contact=buyer_contact,
+                    product=product,
+                ).order_by('date', 'id')
+
+                if remaining_deals.exists():
+                    first_d = remaining_deals.first()
+                    last_d = remaining_deals.last()
+                    agg = remaining_deals.aggregate(total_qty=Sum('quantity'), cnt=Count('id'))
+                    PartyProductMapping.objects.filter(
+                        buyer_contact=buyer_contact,
+                        product=product,
+                    ).update(
+                        first_deal_date=first_d.date,
+                        last_deal_date=last_d.date,
+                        last_rate=last_d.rate,
+                        last_rate_unit=last_d.rate_unit,
+                        total_deals_count=agg['cnt'] or 0,
+                        total_quantity=agg['total_qty'] or 0,
+                    )
+                else:
+                    PartyProductMapping.objects.filter(
+                        buyer_contact=buyer_contact,
+                        product=product,
+                    ).delete()
+
+                if deal_date:
+                    month_key = deal_date.strftime('%Y-%m') if hasattr(deal_date, 'strftime') else str(deal_date)[:7]
+                    month_actual = Deal.objects.filter(
+                        buyer_contact=buyer_contact,
+                        product=product,
+                        quantity_unit=deal_unit,
+                        date__year=deal_date.year,
+                        date__month=deal_date.month,
+                    ).aggregate(Sum('quantity'))['quantity__sum'] or 0
+
+                    PartyProductTarget.objects.filter(
+                        buyer_contact=buyer_contact,
+                        product=product,
+                        month_str=month_key,
+                        target_unit=deal_unit,
+                    ).update(actual_quantity=Decimal(str(month_actual)))
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -237,7 +316,11 @@ class DealViewSet(viewsets.ModelViewSet):
 
         status_val = params.get('status')
         if status_val and status_val != 'ALL':
-            qs = qs.filter(Q(status=status_val) | Q(delivery_status=status_val))
+            qs = qs.filter(
+                Q(status=status_val)
+                | Q(delivery_status=status_val)
+                | Q(delivery_payment_status=status_val)
+            )
 
         delivery_status = params.get('delivery_status')
         if delivery_status and delivery_status != 'ALL':

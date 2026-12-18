@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Users2,
   Search,
   Plus,
   FileSpreadsheet,
   Phone,
+  PhoneCall,
   MessageCircle,
   MapPin,
   ExternalLink,
@@ -21,8 +22,16 @@ import { toast } from 'sonner';
 
 export const ContactViewPage: React.FC = () => {
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchParams] = useSearchParams();
+  const urlSearch = searchParams.get('search') || '';
+  const [searchTerm, setSearchTerm] = useState(urlSearch);
   const [partyTypeFilter, setPartyTypeFilter] = useState<'ALL' | PartyType>('ALL');
+
+  useEffect(() => {
+    if (urlSearch) {
+      setSearchTerm(urlSearch);
+    }
+  }, [urlSearch]);
 
   const { data: contactsData, isLoading, refetch } = useQuery({
     queryKey: ['contacts-view', searchTerm, partyTypeFilter],
@@ -123,7 +132,16 @@ export const ContactViewPage: React.FC = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => navigate('/followups')}
+            className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-amber-300"
+            title="Open All Party Follow-up Board"
+          >
+            <PhoneCall size={15} className="text-amber-700" />
+            <span>All Party Follow-up</span>
+          </button>
+
           <button
             onClick={handleExportExcel}
             className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-300"
@@ -192,8 +210,95 @@ export const ContactViewPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Contacts Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+      {/* Mobile Card View */}
+      <div className="md:hidden space-y-2.5">
+        {isLoading ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+            Loading contacts...
+          </div>
+        ) : contacts.length === 0 ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+            No contacts found. Tap <strong>+ New Contact</strong> to add one.
+          </div>
+        ) : (
+          contacts.map((c) => {
+            const hasValidPhone = Boolean(c.mobile_1 && !c.is_placeholder_mobile);
+            return (
+              <div key={c.id} className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-slate-700">
+                        {c.code}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          c.party_type === 'COMPANY_MILL'
+                            ? 'bg-purple-100 text-purple-700'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {c.party_type === 'COMPANY_MILL' ? 'Company-Mill' : 'Buyer'}
+                      </span>
+                      {c.city && (
+                        <span className="text-[11px] text-slate-500 flex items-center gap-0.5">
+                          <MapPin size={10} />
+                          {c.city}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => navigate(`/contacts/master?id=${c.id}`)}
+                      className="mt-1 text-left font-bold text-sm text-slate-900 hover:underline"
+                    >
+                      {c.name}
+                    </button>
+                    <p className="text-xs font-mono text-slate-600 mt-0.5">
+                      {hasValidPhone ? `📞 ${c.mobile_1}` : 'Mobile missing'}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => navigate(`/contacts/master?id=${c.id}`)}
+                    className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-[11px] font-semibold shrink-0"
+                  >
+                    Edit
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100">
+                  {hasValidPhone ? (
+                    <a
+                      href={`tel:${c.mobile_1.replace(/[^\d+]/g, '')}`}
+                      className="py-1.5 px-2 bg-sky-50 text-sky-800 border border-sky-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1"
+                    >
+                      <Phone size={13} /> Call
+                    </a>
+                  ) : (
+                    <span className="py-1.5 px-2 bg-slate-100 text-slate-400 rounded-lg text-xs font-semibold flex items-center justify-center">
+                      No No.
+                    </span>
+                  )}
+                  <button
+                    onClick={() => handleWhatsApp(c)}
+                    className="py-1.5 px-2 bg-emerald-600 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1"
+                  >
+                    <MessageCircle size={13} /> WhatsApp
+                  </button>
+                  <button
+                    onClick={() => navigate(`/followups?search=${encodeURIComponent(c.code || c.name)}`)}
+                    className="py-1.5 px-2 bg-[#1b4332] text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1"
+                  >
+                    <PhoneCall size={13} className="text-amber-300" /> Follow-up
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Contacts Table (Desktop) */}
+      <div className="hidden md:block bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -302,13 +407,31 @@ export const ContactViewPage: React.FC = () => {
                     </td>
 
                     <td className="py-2.5 px-3 text-right">
-                      <button
-                        onClick={() => navigate(`/contacts/master?id=${c.id}`)}
-                        className="px-2.5 py-1 bg-slate-100 hover:bg-[#1b4332] hover:text-white text-slate-700 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                        title="Edit in Contact Master"
-                      >
-                        Edit
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        {c.mobile_1 && !c.is_placeholder_mobile && (
+                          <a
+                            href={`tel:${c.mobile_1.replace(/[^\d+]/g, '')}`}
+                            className="p-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded border border-sky-200"
+                            title={`Call ${c.mobile_1}`}
+                          >
+                            <Phone size={12} />
+                          </a>
+                        )}
+                        <button
+                          onClick={() => navigate(`/followups?search=${encodeURIComponent(c.code || c.name)}`)}
+                          className="px-2.5 py-1 bg-emerald-50 hover:bg-[#1b4332] hover:text-white text-emerald-800 border border-emerald-200 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                          title="Take Follow-up"
+                        >
+                          Follow-up
+                        </button>
+                        <button
+                          onClick={() => navigate(`/contacts/master?id=${c.id}`)}
+                          className="px-2.5 py-1 bg-slate-100 hover:bg-[#1b4332] hover:text-white text-slate-700 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                          title="Edit in Contact Master"
+                        >
+                          Edit
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

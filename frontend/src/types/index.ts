@@ -386,6 +386,11 @@ export interface Contact {
   cheque_layout?: string;
   is_active: boolean;
   is_placeholder_mobile?: boolean;
+  last_followup_at?: string | null;
+  next_followup_date?: string | null;
+  last_followup_outcome?: string;
+  last_followup_note?: string;
+  followup_count?: number;
   has_deals?: boolean;
   duplicate_warning?: {
     message: string;
@@ -395,6 +400,32 @@ export interface Contact {
   } | null;
   created_at: string;
   updated_at?: string;
+}
+
+export interface ContactFollowUpLog {
+  id: number;
+  contact: number;
+  followup_date: string;
+  outcome: string;
+  product_discussed: string;
+  rate_discussed: string;
+  notes: string;
+  next_followup_date: string | null;
+  staff_name: string;
+  created_at: string;
+}
+
+export interface PartyFollowUpStats {
+  total_parties: number;
+  buyers_count: number;
+  mills_count: number;
+  today_due: number;
+  overdue: number;
+  due_total: number;
+  upcoming: number;
+  followed_today: number;
+  never_followed: number;
+  cities: string[];
 }
 
 export interface PendingOrderExtractedRow {

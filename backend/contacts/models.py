@@ -46,6 +46,13 @@ class Contact(models.Model):
     is_active = models.BooleanField(default=True, verbose_name="Active")
     is_test = models.BooleanField(default=False, db_index=True, verbose_name="Is Test Record")
 
+    # Party Follow-up tracking summary fields
+    last_followup_at = models.DateTimeField(null=True, blank=True, verbose_name="Last Follow-up At")
+    next_followup_date = models.DateField(null=True, blank=True, db_index=True, verbose_name="Next Follow-up Date")
+    last_followup_outcome = models.CharField(max_length=80, blank=True, default="", verbose_name="Last Follow-up Outcome")
+    last_followup_note = models.TextField(blank=True, default="", verbose_name="Last Follow-up Note")
+    followup_count = models.IntegerField(default=0, verbose_name="Total Follow-ups")
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -104,3 +111,41 @@ class Contact(models.Model):
         if not self.code or not str(self.code).strip():
             self.code = self.get_next_code()
         super().save(*args, **kwargs)
+
+
+class ContactFollowUpLog(models.Model):
+    """
+    Follow-up / Call log history for any party (Buyer or Company/Mill) in Contact Master.
+    """
+    OUTCOME_CHOICES = [
+        ('Rate Given', 'Rate Given / ભાવ આપ્યો'),
+        ('Order Discussed', 'Order Discussed / ઓર્ડરની વાત'),
+        ('Deal Closed', 'Deal Closed / સોદો થયો'),
+        ('Call Back Later', 'Call Back Later / ફરી ફોન કરવો'),
+        ('Payment Follow-up', 'Payment Follow-up / ઉઘરાણી'),
+        ('Not Reachable', 'Not Reachable / ફોન ઉપાડ્યો નહીં'),
+        ('General Follow-up', 'General Follow-up / સામાન્ય વાત'),
+    ]
+
+    contact = models.ForeignKey(
+        Contact,
+        on_delete=models.CASCADE,
+        related_name='followup_logs',
+        verbose_name="Party / Contact",
+    )
+    followup_date = models.DateTimeField(default=timezone.now, verbose_name="Follow-up Date & Time")
+    outcome = models.CharField(max_length=80, choices=OUTCOME_CHOICES, default='General Follow-up', verbose_name="Outcome")
+    product_discussed = models.CharField(max_length=150, blank=True, default="", verbose_name="Product Discussed")
+    rate_discussed = models.CharField(max_length=100, blank=True, default="", verbose_name="Rate Discussed")
+    notes = models.TextField(blank=True, default="", verbose_name="Discussion Notes")
+    next_followup_date = models.DateField(null=True, blank=True, verbose_name="Next Follow-up Date")
+    staff_name = models.CharField(max_length=150, blank=True, default="", verbose_name="Staff Name")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-followup_date', '-id']
+        verbose_name = "Party Follow-up Log"
+        verbose_name_plural = "Party Follow-up Logs"
+
+    def __str__(self):
+        return f"{self.contact.name} ({self.outcome}) on {self.followup_date:%d-%m-%Y}"
