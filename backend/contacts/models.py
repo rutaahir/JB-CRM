@@ -133,6 +133,14 @@ class ContactFollowUpLog(models.Model):
         related_name='followup_logs',
         verbose_name="Party / Contact",
     )
+    product = models.ForeignKey(
+        'products.Product',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='followup_logs',
+        verbose_name="Product",
+    )
     followup_date = models.DateTimeField(default=timezone.now, verbose_name="Follow-up Date & Time")
     outcome = models.CharField(max_length=80, choices=OUTCOME_CHOICES, default='General Follow-up', verbose_name="Outcome")
     product_discussed = models.CharField(max_length=150, blank=True, default="", verbose_name="Product Discussed")
@@ -149,3 +157,53 @@ class ContactFollowUpLog(models.Model):
 
     def __str__(self):
         return f"{self.contact.name} ({self.outcome}) on {self.followup_date:%d-%m-%Y}"
+
+
+class PartyProductFollowUp(models.Model):
+    """
+    Current follow-up status per Party (Contact) & Product.
+    Enables tracking e.g. 4/7 products followed up and 3 pending per company,
+    and viewing follow-ups & targets both company-wise and product-wise.
+    """
+    STATUS_CHOICES = [
+        ('PENDING', 'Pending / બાકી'),
+        ('FOLLOWED_UP', 'Followed Up / ફોલો-અપ થયું'),
+        ('NOT_INTERESTED', 'Not Interested / રસ નથી'),
+    ]
+
+    contact = models.ForeignKey(
+        Contact,
+        on_delete=models.CASCADE,
+        related_name='product_followups',
+        verbose_name="Party / Contact",
+    )
+    product = models.ForeignKey(
+        'products.Product',
+        on_delete=models.CASCADE,
+        related_name='party_followups',
+        verbose_name="Product",
+    )
+    status = models.CharField(
+        max_length=25,
+        choices=STATUS_CHOICES,
+        default='FOLLOWED_UP',
+        verbose_name="Follow-up Status",
+    )
+    last_followup_at = models.DateTimeField(null=True, blank=True, verbose_name="Last Follow-up At")
+    next_followup_date = models.DateField(null=True, blank=True, db_index=True, verbose_name="Next Follow-up Date")
+    last_outcome = models.CharField(max_length=80, blank=True, default="", verbose_name="Last Outcome")
+    rate_quoted = models.CharField(max_length=100, blank=True, default="", verbose_name="Rate Quoted")
+    notes = models.TextField(blank=True, default="", verbose_name="Discussion Notes")
+    followup_count = models.IntegerField(default=0, verbose_name="Follow-up Count")
+    staff_name = models.CharField(max_length=150, blank=True, default="", verbose_name="Staff Name")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('contact', 'product')
+        ordering = ['-updated_at']
+        verbose_name = "Party Product Follow-up"
+        verbose_name_plural = "Party Product Follow-ups"
+
+    def __str__(self):
+        return f"{self.contact.name} - {self.product.name} ({self.status})"

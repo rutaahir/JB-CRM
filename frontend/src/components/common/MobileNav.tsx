@@ -139,6 +139,28 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
                   </span>
                 </NavLink>
 
+                {/* 2.8 Daily Rate */}
+                <NavLink
+                  to="/daily-rates"
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors',
+                      isActive
+                        ? 'bg-[#10482b] text-white font-semibold'
+                        : 'text-slate-300 hover:text-white hover:bg-[#0b3820]'
+                    )
+                  }
+                >
+                  <div className="flex items-center gap-3">
+                    <IndianRupee size={18} className="text-amber-400" />
+                    <span>Daily Rate</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 font-semibold">
+                    Rates
+                  </span>
+                </NavLink>
+
                 {/* 3. Sauda Entry (F6) */}
                 {(() => {
                   const isEntry = location.pathname === '/deals' && new URLSearchParams(location.search).get('mode') === 'entry';

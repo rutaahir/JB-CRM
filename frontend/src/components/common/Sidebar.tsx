@@ -187,6 +187,43 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggleCollapse })
           )}
         </NavLink>
 
+        {/* 2.8 Daily Rate */}
+        <NavLink
+          to="/daily-rates"
+          className={({ isActive }) =>
+            cn(
+              'group flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 relative select-none',
+              isActive
+                ? 'bg-[#104e2d] text-white shadow-sm font-semibold'
+                : 'text-slate-300 hover:text-white hover:bg-[#0a3821]'
+            )
+          }
+          title="Daily Rate (દૈનિક મિલ ભાવ કાર્ડ)"
+        >
+          {({ isActive }) => (
+            <>
+              {isActive && (
+                <span className="absolute left-0 top-2 bottom-2 w-1.5 bg-amber-400 rounded-r-full shadow-sm" />
+              )}
+              <IndianRupee
+                size={19}
+                className={cn(
+                  'shrink-0 transition-colors',
+                  isActive ? 'text-amber-400' : 'text-slate-400 group-hover:text-slate-200'
+                )}
+              />
+              {!collapsed && (
+                <div className="flex items-center justify-between w-full">
+                  <span className="truncate">Daily Rate</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 font-semibold">
+                    Rates
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+        </NavLink>
+
         {/* 3. Sauda Entry (F6) */}
         {(() => {
           const isEntry = location.pathname === '/deals' && new URLSearchParams(location.search).get('mode') === 'entry';

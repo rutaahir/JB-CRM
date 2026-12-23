@@ -14,6 +14,7 @@ import { LeadsPage } from '@/pages/LeadsPage';
 import { ProductsPage } from '@/pages/ProductsPage';
 import { RecoveriesPage } from '@/pages/RecoveriesPage';
 import { PartyFollowupPage } from '@/pages/PartyFollowupPage';
+import { DailyRatesPage } from '@/pages/DailyRatesPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -87,6 +88,9 @@ export const App: React.FC = () => {
 
               {/* Product Master (Commodities) */}
               <Route path="products" element={<ProductsPage />} />
+
+              {/* Daily Mill Rate Cards */}
+              <Route path="daily-rates" element={<DailyRatesPage />} />
 
               {/* Sauda Deals (Entry F6 & Register F7) */}
               <Route path="deals" element={<DealsPage />} />

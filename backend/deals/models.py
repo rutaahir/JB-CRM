@@ -49,9 +49,15 @@ class Deal(models.Model):
     packaging = models.CharField(max_length=100, default="50 kg Bag", verbose_name="Packaging")
     quantity = models.IntegerField(default=0, verbose_name="Quantity (Bags / Units)")
     quantity_unit = models.CharField(max_length=20, default="BAG", choices=[('BAG', 'BAG'), ('MAN', 'મણ')], verbose_name="Quantity Unit")
+    VATAV_TYPE_CHOICES = [
+        ('PERCENT', '% Percentage'),
+        ('PER_BAG', '₹ / Bag (બોરી દીઠ)'),
+    ]
+
     rate = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), verbose_name="Rate (₹)")
     rate_unit = models.CharField(max_length=50, default="BAG", choices=[('BAG', 'BAG'), ('MAN', 'મણ')], verbose_name="Rate Unit")
-    vatav_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0.00'), verbose_name="Vatav (%)")
+    vatav_type = models.CharField(max_length=20, choices=VATAV_TYPE_CHOICES, default='PERCENT', verbose_name="Vatav Type (% or ₹/Bag)")
+    vatav_percent = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('0.00'), verbose_name="Vatav Value (% or ₹/Bag)")
     gross_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, verbose_name="Gross Deal Amount (₹)")
 
     # Status fields (Single Delivery/Payment status per client spec)
@@ -333,6 +339,8 @@ def sync_deal_side_effects(deal):
     d_date_str = deal.date.strftime('%d-%m-%Y') if hasattr(deal.date, 'strftime') else str(deal.date)
     vatav_val = deal.vatav_percent if deal.vatav_percent is not None else Decimal('0.00')
     vatav_str = f"{int(vatav_val)}" if vatav_val == int(vatav_val) else f"{vatav_val}"
+    vatav_type = getattr(deal, 'vatav_type', None) or (getattr(product, 'vatav_type', None) if product else None) or 'PERCENT'
+    vatav_display = f"Rs {vatav_str} / Bag" if vatav_type == 'PER_BAG' else f"{vatav_str}%"
     buyer_gst = (buyer.gst_no or '').strip() or 'N/A'
     mill_gst = (mill.gst_no or '').strip() or 'N/A'
     buyer_mobile = (buyer.mobile_1 or buyer.phone_office_1 or '').strip() or 'N/A'
@@ -354,7 +362,7 @@ def sync_deal_side_effects(deal):
         f"{product_notes_line}"
         f"Quantity: {deal.quantity} {deal.quantity_unit}\n"
         f"Rate: Rs {deal.rate} / {deal.rate_unit}\n"
-        f"Vatav: {vatav_str}%\n"
+        f"Vatav: {vatav_display}\n"
         f"Please confirm dispatch date and transport details."
     )
 
@@ -372,7 +380,7 @@ def sync_deal_side_effects(deal):
         f"{product_notes_line}"
         f"Quantity: {deal.quantity} {deal.quantity_unit}\n"
         f"Rate: Rs {deal.rate} / {deal.rate_unit}\n"
-        f"Vatav: {vatav_str}%\n"
+        f"Vatav: {vatav_display}\n"
         f"Thank you for your business."
     )
 

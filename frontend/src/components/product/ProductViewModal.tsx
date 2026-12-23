@@ -66,10 +66,16 @@ export const ProductViewModal: React.FC<ProductViewModalProps> = ({
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center gap-3">
             <DollarSign size={18} className="text-emerald-700 shrink-0" />
             <div>
-              <p className="text-xs text-slate-400 uppercase font-semibold">Ex-Factory / F.O.R.</p>
+              <p className="text-xs text-slate-400 uppercase font-semibold">Ex-Factory / F.O.R. &amp; Vatav</p>
               <p className="font-bold text-slate-900 text-xs">
                 ₹{Number(product.xfactory_rate || 0)} / ₹{Number(product.for_rate || 0)}
                 <span className="text-slate-400 font-normal ml-1">/{product.price_unit || 'BAG'}</span>
+              </p>
+              <p className="text-[11px] font-bold text-amber-800 mt-0.5">
+                વટાવ:{' '}
+                {product.vatav_type === 'PER_BAG'
+                  ? `₹${Number(product.vatav_percent || 0)} / Bag`
+                  : `${Number(product.vatav_percent || 0)}%`}
               </p>
             </div>
           </div>

@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'recoveries',
     'statements',
     'leads',
+    'daily_rates',
 ]
 
 MIDDLEWARE = [

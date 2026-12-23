@@ -191,11 +191,13 @@ export interface Deal {
   product_rate_type?: 'EX_FACTORY' | 'FOR' | string;
   product_xfactory_rate?: string | number;
   product_for_rate?: string | number;
+  product_vatav_type?: 'PERCENT' | 'PER_BAG' | string;
   product_notes?: string;
   packaging: string;
   quantity: number;
   rate: string | number;
   rate_unit: string;
+  vatav_type?: 'PERCENT' | 'PER_BAG' | string;
   vatav_percent?: number | string;
   gross_amount: string | number;
   brokerage_type: 'PER_UNIT' | 'PERCENTAGE';
@@ -391,6 +393,14 @@ export interface Contact {
   last_followup_outcome?: string;
   last_followup_note?: string;
   followup_count?: number;
+  product_followup_summary?: {
+    month_str: string;
+    total_products: number;
+    followed_up_count: number;
+    pending_followup_count: number;
+    targets_set_count: number;
+    targets_pending_count: number;
+  };
   has_deals?: boolean;
   duplicate_warning?: {
     message: string;
@@ -405,6 +415,8 @@ export interface Contact {
 export interface ContactFollowUpLog {
   id: number;
   contact: number;
+  product?: number | null;
+  product_name?: string;
   followup_date: string;
   outcome: string;
   product_discussed: string;
@@ -413,6 +425,114 @@ export interface ContactFollowUpLog {
   next_followup_date: string | null;
   staff_name: string;
   created_at: string;
+}
+
+export interface PartyProductFollowUpState {
+  is_followed_up: boolean;
+  status: 'PENDING' | 'FOLLOWED_UP' | 'NOT_INTERESTED' | string;
+  last_followup_at: string | null;
+  next_followup_date: string | null;
+  is_due: boolean;
+  last_outcome: string;
+  rate_quoted: string;
+  notes: string;
+  followup_count: number;
+  staff_name?: string;
+}
+
+export interface PartyProductTargetState {
+  id: number | null;
+  has_target: boolean;
+  target_quantity: number;
+  actual_quantity: number;
+  remaining_quantity: number;
+  achievement_percentage: number;
+  target_unit: string;
+}
+
+export interface PartyProductPurchaseHistory {
+  is_mapped: boolean;
+  first_deal_date?: string | null;
+  last_deal_date?: string | null;
+  last_rate: number;
+  last_rate_unit: string;
+  total_deals_count: number;
+  total_quantity: number;
+}
+
+export interface PartyProductMatrixItem {
+  product_id: number;
+  product_name: string;
+  rate_type?: string;
+  xfactory_rate: number;
+  for_rate: number;
+  price_unit: string;
+  vatav_type?: 'PERCENT' | 'PER_BAG' | string;
+  vatav_percent: number;
+  followup: PartyProductFollowUpState;
+  target: PartyProductTargetState;
+  purchase_history: PartyProductPurchaseHistory;
+}
+
+export interface CompanyProductMatrixResponse {
+  contact: Contact;
+  month_str: string;
+  summary: {
+    total_products: number;
+    followed_up_count: number;
+    pending_followup_count: number;
+    targets_set_count: number;
+    targets_pending_count: number;
+    total_target_qty: number;
+    total_actual_qty: number;
+  };
+  products: PartyProductMatrixItem[];
+}
+
+export interface ProductFollowUpSummaryItem {
+  product_id: number;
+  product_name: string;
+  price_unit: string;
+  rate_type?: string;
+  xfactory_rate: number;
+  for_rate: number;
+  total_parties: number;
+  followed_up_parties: number;
+  pending_parties: number;
+  targets_set_parties: number;
+  pending_target_parties: number;
+  total_target_qty: number;
+  total_actual_qty: number;
+}
+
+export interface ProductPartyRow {
+  id: number;
+  code: string;
+  name: string;
+  party_type: PartyType;
+  city: string;
+  mobile_1: string;
+  mobile_2: string;
+  phone_office_1: string;
+  contact_person_1: string;
+  is_placeholder_mobile?: boolean;
+  followup: PartyProductFollowUpState;
+  target: PartyProductTargetState;
+  purchase_history: PartyProductPurchaseHistory;
+}
+
+export interface ProductFollowUpBoardResponse {
+  month_str: string;
+  selected_product: {
+    product_id: number;
+    product_name: string;
+    price_unit: string;
+    rate_type?: string;
+    xfactory_rate: number;
+    for_rate: number;
+  } | null;
+  products_summary: ProductFollowUpSummaryItem[];
+  parties: ProductPartyRow[];
 }
 
 export interface PartyFollowUpStats {
@@ -518,5 +638,34 @@ export interface PendingOrderRecord {
   days_pending?: number;
   created_at: string;
 }
+
+export interface DailyRateItem {
+  id?: number;
+  product?: number | null;
+  product_name?: string;
+  packing_label: string;
+  rate: string | number;
+  sort_order?: number;
+}
+
+export interface DailyRateSheet {
+  id: number;
+  company_contact?: number | null;
+  company_contact_name?: string;
+  mill_name: string;
+  quality_label: string;
+  rate_date: string;
+  payment_vatav_note: string;
+  broker_title: string;
+  broker_mobiles: string;
+  broker_office_phone: string;
+  notes?: string;
+  is_active?: boolean;
+  created_by?: string;
+  items: DailyRateItem[];
+  created_at: string;
+  updated_at?: string;
+}
+
 
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Handshake,
@@ -421,6 +421,7 @@ const SearchableProductSelect: React.FC<SearchableProductSelectProps> = ({
 };
 
 export const DealsPage: React.FC = () => {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const modeParam = searchParams.get('mode');
@@ -467,7 +468,7 @@ export const DealsPage: React.FC = () => {
   // Success summary modal after saving a deal
   const [savedDealSummary, setSavedDealSummary] = useState<any | null>(null);
 
-  // Form state for Sauda Entry (Single Delivery / Payment field + Vatav %)
+  // Form state for Sauda Entry (Single Delivery / Payment field + Vatav % or ₹/Bag)
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
     buyer_contact_id: prefillBuyerId,
@@ -477,6 +478,7 @@ export const DealsPage: React.FC = () => {
     rate_unit: 'BAG' as 'BAG' | 'મણ',
     quantity: '',
     quantity_unit: 'BAG' as 'BAG' | 'મણ',
+    vatav_type: 'PERCENT' as 'PERCENT' | 'PER_BAG',
     vatav_percent: '0',
     delivery_payment_status: 'Pending',
   });
@@ -500,6 +502,8 @@ export const DealsPage: React.FC = () => {
 
   // Target tracking state (Module 6)
   const [targetMonth, setTargetMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [targetFilterBuyer, setTargetFilterBuyer] = useState('');
+  const [targetFilterProduct, setTargetFilterProduct] = useState('');
   const [isSetTargetModalOpen, setIsSetTargetModalOpen] = useState(false);
   const [targetFormData, setTargetFormData] = useState<{
     id: number | null;
@@ -530,8 +534,16 @@ export const DealsPage: React.FC = () => {
     queryFn: () => dealsApi.getPartyMappings(),
   });
 
-  const targetsList = Array.isArray(targetsData) ? targetsData : [];
-  const mappingsList = Array.isArray(mappingsData) ? mappingsData : [];
+  const targetsList = (Array.isArray(targetsData) ? targetsData : []).filter((t: any) => {
+    if (targetFilterBuyer && String(t.buyer_contact) !== targetFilterBuyer) return false;
+    if (targetFilterProduct && String(t.product) !== targetFilterProduct) return false;
+    return true;
+  });
+  const mappingsList = (Array.isArray(mappingsData) ? mappingsData : []).filter((m: any) => {
+    if (targetFilterBuyer && String(m.buyer_contact) !== targetFilterBuyer) return false;
+    if (targetFilterProduct && String(m.product) !== targetFilterProduct) return false;
+    return true;
+  });
 
   const handleSaveTarget = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -728,6 +740,7 @@ export const DealsPage: React.FC = () => {
         rate_unit: formData.rate_unit,
         quantity: qtyNum,
         quantity_unit: formData.quantity_unit,
+        vatav_type: formData.vatav_type,
         vatav_percent: parseFloat(formData.vatav_percent || '0') || 0,
         delivery_payment_status: formData.delivery_payment_status,
         delivery_status: formData.delivery_payment_status,
@@ -768,6 +781,7 @@ export const DealsPage: React.FC = () => {
         rate_unit: 'BAG',
         quantity: '',
         quantity_unit: 'BAG',
+        vatav_type: 'PERCENT',
         vatav_percent: '0',
         delivery_payment_status: 'Pending',
       });
@@ -1051,7 +1065,8 @@ export const DealsPage: React.FC = () => {
                             product_id: pId,
                             rate: prev.rate || defaultRate,
                             rate_unit: (found?.price_unit as any) || prev.rate_unit || 'BAG',
-                            vatav_percent: found?.vatav_percent !== undefined ? String(found.vatav_percent) : prev.vatav_percent,
+                            vatav_type: (found?.vatav_type as 'PERCENT' | 'PER_BAG') || 'PERCENT',
+                            vatav_percent: found?.vatav_percent !== undefined ? String(found.vatav_percent) : '0',
                           }));
                         }}
                       />
@@ -1150,20 +1165,28 @@ export const DealsPage: React.FC = () => {
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
                   <label className="sm:w-32 text-xs font-bold text-slate-700 sm:text-right shrink-0">
-                    વટાવ (Vatav %):
+                    વટાવ (Vatav):
                   </label>
-                  <div className="w-full relative">
+                  <div className="flex-1 flex items-center gap-1.5">
                     <input
                       type="number"
                       step="0.01"
                       min="0"
-                      max="100"
+                      max={formData.vatav_type === 'PERCENT' ? '100' : undefined}
                       value={formData.vatav_percent}
                       onChange={(e) => setFormData({ ...formData, vatav_percent: e.target.value })}
-                      placeholder="e.g. 1"
-                      className="w-full px-3 pr-7 py-1.5 text-xs font-bold border border-slate-300 bg-white text-amber-800 rounded focus:ring-1 focus:ring-[#1b4332] focus:outline-none"
+                      placeholder={formData.vatav_type === 'PER_BAG' ? 'e.g. 10' : 'e.g. 1'}
+                      className="w-full px-3 py-1.5 text-xs font-bold border border-slate-300 bg-white text-amber-800 rounded focus:ring-1 focus:ring-[#1b4332] focus:outline-none"
                     />
-                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">%</span>
+                    <select
+                      data-testid="vatav-type-select"
+                      value={formData.vatav_type}
+                      onChange={(e) => setFormData({ ...formData, vatav_type: e.target.value as 'PERCENT' | 'PER_BAG' })}
+                      className="w-28 px-2 py-1.5 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded focus:ring-1 focus:ring-[#1b4332] focus:outline-none shrink-0"
+                    >
+                      <option value="PERCENT">%</option>
+                      <option value="PER_BAG">₹ / Bag</option>
+                    </select>
                   </div>
                 </div>
               </div>
@@ -1187,6 +1210,7 @@ export const DealsPage: React.FC = () => {
                       rate_unit: 'BAG',
                       quantity: '',
                       quantity_unit: 'BAG',
+                      vatav_type: 'PERCENT',
                       vatav_percent: '0',
                       delivery_payment_status: 'Pending',
                     })
@@ -1536,7 +1560,15 @@ export const DealsPage: React.FC = () => {
                             {deal.quantity} {deal.quantity_unit || 'BAG'}
                           </td>
                           <td className="py-3 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
-                            ₹{deal.rate} / {deal.rate_unit || 'BAG'}
+                            <div>₹{deal.rate} / {deal.rate_unit || 'BAG'}</div>
+                            {Number(deal.vatav_percent || 0) > 0 && (
+                              <div className="text-[10px] font-semibold text-amber-800">
+                                Vatav:{' '}
+                                {(deal.vatav_type || deal.product_vatav_type) === 'PER_BAG'
+                                  ? `₹${Number(deal.vatav_percent)}/Bag`
+                                  : `${Number(deal.vatav_percent)}%`}
+                              </div>
+                            )}
                           </td>
                           <td className="py-3 px-3 text-right font-bold whitespace-nowrap">
                             {hasGross ? (
@@ -1730,7 +1762,23 @@ export const DealsPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/followups')}
+                className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1"
+              >
+                <Building2 size={13} />
+                <span>Company Follow-up</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/followups?view=product')}
+                className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1"
+              >
+                <Package size={13} />
+                <span>Product-wise</span>
+              </button>
               <label className="text-xs font-bold text-slate-700">Month:</label>
               <input
                 type="month"
@@ -1743,7 +1791,7 @@ export const DealsPage: React.FC = () => {
                 onClick={() => {
                   setTargetFormData({
                     id: null,
-                    buyer_contact: '',
+                    buyer_contact: targetFilterBuyer || '',
                     product: '',
                     month_str: targetMonth,
                     target_quantity: '',
@@ -1757,6 +1805,36 @@ export const DealsPage: React.FC = () => {
                 <Plus size={14} className="text-amber-300" />
                 <span>Set Target (નવો ટાર્ગેટ)</span>
               </button>
+            </div>
+          </div>
+
+          {/* Company-wise & Product-wise Target Filters */}
+          <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Filter by Company / Buyer Party (પાર્ટી મુજબ):
+              </label>
+              <SearchableContactSelect
+                contacts={buyerContacts}
+                value={targetFilterBuyer}
+                onChange={setTargetFilterBuyer}
+                placeholder="All Buyer Parties"
+                allowClear
+                clearLabel="All Buyer Parties"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Filter by Product (પ્રોડક્ટ મુજબ):
+              </label>
+              <SearchableProductSelect
+                products={products}
+                value={targetFilterProduct}
+                onChange={setTargetFilterProduct}
+                placeholder="All Products"
+                allowClear
+                clearLabel="All Products"
+              />
             </div>
           </div>
 

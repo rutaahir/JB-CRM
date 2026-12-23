@@ -97,6 +97,7 @@ class DealSerializer(serializers.ModelSerializer):
     product_rate_type = serializers.ReadOnlyField(source='product.rate_type')
     product_xfactory_rate = serializers.ReadOnlyField(source='product.xfactory_rate')
     product_for_rate = serializers.ReadOnlyField(source='product.for_rate')
+    product_vatav_type = serializers.ReadOnlyField(source='product.vatav_type')
     product_notes = serializers.ReadOnlyField(source='product.notes')
     mill_order_number = serializers.SerializerMethodField()
     whatsapp_message_mill = serializers.SerializerMethodField()
@@ -107,6 +108,12 @@ class DealSerializer(serializers.ModelSerializer):
         model = Deal
         fields = '__all__'
         read_only_fields = ('deal_number', 'created_at', 'updated_at')
+
+    def create(self, validated_data):
+        product = validated_data.get('product')
+        if product and not validated_data.get('vatav_type'):
+            validated_data['vatav_type'] = product.vatav_type or 'PERCENT'
+        return super().create(validated_data)
 
     def get_mill_order_number(self, obj):
         if hasattr(obj, 'mill_order'):

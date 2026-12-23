@@ -65,6 +65,9 @@ const resolveContractNoteHtml = ({ deal, buyer, mill, product }: ContractNoteOpt
   }
 
   const vatav = deal.vatav_percent ?? 0;
+  const vatavType = deal.vatav_type || product?.vatav_type || deal.product_vatav_type || 'PERCENT';
+  const vatavLabel = vatavType === 'PER_BAG' ? 'Vatav (₹ / Bag):' : 'Vatav (%):';
+  const vatavFormatted = vatavType === 'PER_BAG' ? `₹ ${vatav} / Bag` : `${vatav}%`;
   const grossVal = deal.gross_amount
     ? Number(deal.gross_amount)
     : Number(deal.rate) * Number(deal.quantity);
@@ -330,8 +333,8 @@ const resolveContractNoteHtml = ({ deal, buyer, mill, product }: ContractNoteOpt
           </td>
         </tr>
         <tr>
-          <td class="lbl">Vatav (%):</td>
-          <td><strong>${escapeHtml(vatav)}%</strong></td>
+          <td class="lbl">${escapeHtml(vatavLabel)}</td>
+          <td><strong>${escapeHtml(vatavFormatted)}</strong></td>
         </tr>
         <tr>
           <td class="lbl">Gross Amount:</td>

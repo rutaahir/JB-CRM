@@ -28,6 +28,7 @@ from deals.views import (
 )
 from recoveries.views import RecoveryRecordViewSet, PaymentReceiptViewSet
 from leads.views import LeadViewSet
+from daily_rates.views import DailyRateSheetViewSet
 from statements.views import (
     UploadAndExtractStatementView,
     SaveVerifiedRecordsView,
@@ -55,6 +56,7 @@ router.register(r'party-targets', PartyProductTargetViewSet, basename='party-tar
 router.register(r'recoveries', RecoveryRecordViewSet, basename='recovery')
 router.register(r'payments', PaymentReceiptViewSet, basename='payment')
 router.register(r'leads', LeadViewSet, basename='lead')
+router.register(r'daily-rates', DailyRateSheetViewSet, basename='daily-rate')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

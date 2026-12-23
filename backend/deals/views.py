@@ -729,6 +729,7 @@ class DealViewSet(viewsets.ModelViewSet):
                     quantity_unit=q_unit,
                     rate=rate_val,
                     rate_unit=r_unit,
+                    vatav_type=product.vatav_type or 'PERCENT',
                     vatav_percent=vatav_val,
                     gross_amount=gross_amt,
                     brokerage_rate=brk_rate,

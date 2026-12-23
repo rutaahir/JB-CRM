@@ -3,11 +3,15 @@ from .models import Contact, ContactFollowUpLog
 
 
 class ContactFollowUpLogSerializer(serializers.ModelSerializer):
+    product_name = serializers.ReadOnlyField(source='product.name')
+
     class Meta:
         model = ContactFollowUpLog
         fields = [
             'id',
             'contact',
+            'product',
+            'product_name',
             'followup_date',
             'outcome',
             'product_discussed',
