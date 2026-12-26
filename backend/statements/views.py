@@ -662,9 +662,18 @@ class UploadAndExtractPendingOrderView(views.APIView):
             is_duplicate = True
             duplicate_msg = f"Notice: This file was already uploaded on {existing.uploaded_at.strftime('%d-%m-%Y')} as '{existing.filename}'."
 
+        from datetime import datetime as _dt
+        parsed_report_date = timezone.now().date()
+        if report_date_str:
+            try:
+                parsed_report_date = _dt.strptime(str(report_date_str).strip(), '%Y-%m-%d').date()
+            except Exception:
+                pass
+
         statement = UploadedStatement.objects.create(
             company_contact=company_contact,
-            company_name=company_name or (company_contact.name if company_contact else 'Mill'),
+            company_name=company_name or (company_contact.name if company_contact else ''),
+            report_date=parsed_report_date,
             file=uploaded_file if uploaded_file else None,
             filename=filename,
             file_size=file_size,
@@ -683,6 +692,35 @@ class UploadAndExtractPendingOrderView(views.APIView):
                 current_statement_id=statement.id
             )
 
+            # Auto-detect company name from PDF text if user didn't specify one
+            if not company_name and raw_text:
+                upper_raw = raw_text.upper()
+                if 'SHREE VIJAY OILS' in upper_raw:
+                    company_name = 'SHREE VIJAY OILS'
+                elif 'RADHESHYAM INDUSTRIES' in upper_raw:
+                    company_name = 'RADHESHYAM INDUSTRIES'
+                elif 'B.H.AGRI EXPORT' in upper_raw or 'B.H. AGRI' in upper_raw:
+                    company_name = 'B.H.AGRI EXPORT'
+                elif 'AKASH AGRO' in upper_raw:
+                    company_name = 'AKASH AGRO INDUSTRIES LTD.'
+                else:
+                    for ln in [l.strip() for l in raw_text.splitlines()[:10] if l.strip()]:
+                        if any(k in ln.upper() for k in ['INDUSTRIES', 'AGRO', 'FEED', 'FEEDS', 'LIMITED', 'LTD', 'OILS', 'ENTERPRISE']):
+                            company_name = ln
+                            break
+                if not company_name:
+                    company_name = 'Mill'
+
+            # Auto-link or create COMPANY_MILL contact so it shows in dropdowns next time
+            if company_name and company_name.lower() != 'mill' and not company_contact:
+                company_contact = Contact.objects.filter(name__iexact=company_name, party_type='COMPANY_MILL').first()
+                if not company_contact:
+                    company_contact = Contact.objects.filter(name__iexact=company_name).first()
+                if not company_contact:
+                    company_contact = Contact.objects.create(name=company_name, party_type='COMPANY_MILL')
+
+            statement.company_name = company_name or 'Mill'
+            statement.company_contact = company_contact
             statement.extracted_data = extracted_rows
             statement.summary = summary
             statement.comparison_data = comparison_data
@@ -695,6 +733,7 @@ class UploadAndExtractPendingOrderView(views.APIView):
                 'statement_id': statement.id,
                 'filename': statement.filename,
                 'company_name': statement.company_name,
+                'company_contact_id': statement.company_contact_id,
                 'report_date': statement.report_date.strftime('%Y-%m-%d'),
                 'is_duplicate': is_duplicate,
                 'duplicate_message': duplicate_msg,

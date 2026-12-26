@@ -31,6 +31,7 @@ import {
   Building,
   User,
   Send,
+  Sparkles,
 } from 'lucide-react';
 import { apiClient } from '@/api/client';
 import {
@@ -80,10 +81,14 @@ export const PendingOrdersPage: React.FC = () => {
   // Register sub-tab: 'mills' (Mill tracker) | 'veparis' (Vepari tracker) | 'orders' (Detailed list)
   const [registerView, setRegisterView] = useState<'mills' | 'veparis' | 'orders'>('mills');
 
-  // Mills list for company select
+  // Mills list for company select + searchable combobox state
   const [mills, setMills] = useState<Contact[]>([]);
+  const [extraCompanies, setExtraCompanies] = useState<string[]>([]);
   const [selectedMillId, setSelectedMillId] = useState<string>('');
   const [customCompanyName, setCustomCompanyName] = useState<string>('');
+  const [isMillDropdownOpen, setIsMillDropdownOpen] = useState<boolean>(false);
+  const [millSearchQuery, setMillSearchQuery] = useState<string>('');
+  const millDropdownRef = useRef<HTMLDivElement>(null);
   const [reportDate, setReportDate] = useState<string>(new Date().toISOString().split('T')[0]);
 
   // Upload state
@@ -115,9 +120,16 @@ export const PendingOrdersPage: React.FC = () => {
   const [liveOrders, setLiveOrders] = useState<PendingOrderRecord[]>([]);
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
   const [liveCompanyFilter, setLiveCompanyFilter] = useState<string>('ALL');
+  const [isLiveCompanyOpen, setIsLiveCompanyOpen] = useState<boolean>(false);
+  const [liveCompanySearch, setLiveCompanySearch] = useState<string>('');
+  const liveCompanyRef = useRef<HTMLDivElement>(null);
   const [liveStatusFilter, setLiveStatusFilter] = useState<string>('ALL');
   const [liveAgeFilter, setLiveAgeFilter] = useState<'ALL' | 'OVER_15' | 'NEW_LE_15'>('ALL');
   const [liveSearch, setLiveSearch] = useState<string>('');
+
+  // History Search & Company Filter
+  const [historySearch, setHistorySearch] = useState<string>('');
+  const [historyCompanyFilter, setHistoryCompanyFilter] = useState<string>('ALL');
 
   // Accordion expansion states
   const [expandedMills, setExpandedMills] = useState<Record<string, boolean>>({});
@@ -136,19 +148,43 @@ export const PendingOrdersPage: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Fetch Mills on mount
+  // Fetch Mills on mount + close dropdowns on outside click
   useEffect(() => {
     fetchMills();
+    const handleOutside = (e: MouseEvent) => {
+      if (millDropdownRef.current && !millDropdownRef.current.contains(e.target as Node)) {
+        setIsMillDropdownOpen(false);
+      }
+      if (liveCompanyRef.current && !liveCompanyRef.current.contains(e.target as Node)) {
+        setIsLiveCompanyOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
   const fetchMills = async () => {
     try {
-      const res = await apiClient.get('/contacts/?page_size=200');
-      const list = res.data.results || res.data || [];
-      const mList = list.filter(
+      const [contactsRes, reportsRes] = await Promise.all([
+        apiClient.get('/contacts/?party_type=COMPANY_MILL&page_size=500'),
+        apiClient.get('/pending-orders/reports/').catch(() => ({ data: [] })),
+      ]);
+      const list = contactsRes.data.results || contactsRes.data || [];
+      const mList: Contact[] = list.filter(
         (c: Contact) => c.party_type === 'COMPANY_MILL' || (c.party_type as any) === 'SELLER'
       );
       setMills(mList);
+
+      const millNamesLower = new Set(mList.map((m) => m.name.trim().toLowerCase()));
+      const histList: PendingOrderReport[] = Array.isArray(reportsRes.data) ? reportsRes.data : [];
+      const extras = Array.from(
+        new Set(
+          histList
+            .map((r) => (r.company_name || '').trim())
+            .filter((n) => n && n.toLowerCase() !== 'mill' && !millNamesLower.has(n.toLowerCase()))
+        )
+      );
+      setExtraCompanies(extras);
     } catch (err) {
       console.error('Failed to fetch mills:', err);
     }
@@ -233,6 +269,14 @@ export const PendingOrdersPage: React.FC = () => {
       setExtractedRows(data.records || []);
       setSummary(data.summary || null);
       setComparison(data.comparison || null);
+
+      if (data.company_name && data.company_name.toLowerCase() !== 'mill') {
+        setCustomCompanyName(data.company_name);
+        if (data.company_contact_id) {
+          setSelectedMillId(String(data.company_contact_id));
+        }
+        fetchMills();
+      }
 
       if (data.is_duplicate && data.duplicate_message) {
         setDuplicateNotice(data.duplicate_message);
@@ -773,36 +817,145 @@ export const PendingOrdersPage: React.FC = () => {
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-              {/* Mill / Company select */}
-              <div>
+              {/* Searchable Mill / Company Dropdown */}
+              <div ref={millDropdownRef} className="relative">
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Company / Mill Name (કંપની / મિલ) *
                 </label>
-                <select
-                  value={selectedMillId}
-                  onChange={(e) => {
-                    setSelectedMillId(e.target.value);
-                    if (e.target.value) {
-                      const m = mills.find((mill) => String(mill.id) === e.target.value);
-                      if (m) setCustomCompanyName(m.name);
-                    }
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMillDropdownOpen((o) => !o);
+                    setMillSearchQuery('');
                   }}
-                  className="w-full text-xs rounded-xl border-slate-200 bg-slate-50 focus:bg-white focus:border-forest-800 focus:ring-forest-800/20 py-2.5 px-3 font-semibold text-slate-800"
+                  className="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 hover:bg-white focus:border-forest-800 py-2.5 px-3 font-semibold text-slate-800 flex items-center justify-between gap-2 cursor-pointer transition-colors"
                 >
-                  <option value="">-- મિલ માસ્ટરમાંથી પસંદ કરો --</option>
-                  {mills.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      [{m.code}] {m.name} {m.city ? `(${m.city})` : ''}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  placeholder="અથવા નવી કંપનીનું નામ લખો..."
-                  value={customCompanyName}
-                  onChange={(e) => setCustomCompanyName(e.target.value)}
-                  className="mt-2 w-full text-xs rounded-xl border-slate-200 bg-slate-50 focus:bg-white py-2 px-3 placeholder:text-slate-400 font-medium"
-                />
+                  <span className="truncate">
+                    {customCompanyName
+                      ? customCompanyName
+                      : selectedMillId
+                      ? mills.find((m) => String(m.id) === selectedMillId)?.name || '-- પસંદ કરેલ --'
+                      : '-- કંપની શોધો / પસંદ કરો (Auto-Detect) --'}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {(customCompanyName || selectedMillId) && (
+                      <span
+                        role="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedMillId('');
+                          setCustomCompanyName('');
+                        }}
+                        className="p-0.5 rounded hover:bg-slate-200 text-slate-500"
+                        title="Clear selection"
+                      >
+                        <X size={13} />
+                      </span>
+                    )}
+                    <ChevronDown size={15} className="text-slate-400" />
+                  </div>
+                </button>
+
+                {isMillDropdownOpen && (
+                  <div className="absolute z-40 mt-1.5 w-full bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden">
+                    <div className="p-2 border-b border-slate-100 bg-slate-50">
+                      <div className="relative">
+                        <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={millSearchQuery}
+                          onChange={(e) => setMillSearchQuery(e.target.value)}
+                          placeholder="કંપની / મિલનું નામ ટાઈપ કરો..."
+                          className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-forest-800"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="max-h-56 overflow-y-auto divide-y divide-slate-50">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMillId('');
+                          setCustomCompanyName('');
+                          setIsMillDropdownOpen(false);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50/40 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Sparkles size={13} />
+                        <span>✨ Auto-Detect from PDF Header</span>
+                      </button>
+
+                      {mills
+                        .filter((m) => {
+                          const q = millSearchQuery.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            m.name.toLowerCase().includes(q) ||
+                            (m.code || '').toLowerCase().includes(q) ||
+                            (m.city || '').toLowerCase().includes(q)
+                          );
+                        })
+                        .map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedMillId(String(m.id));
+                              setCustomCompanyName(m.name);
+                              setIsMillDropdownOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2 text-xs hover:bg-slate-100 flex items-center justify-between cursor-pointer ${
+                              String(m.id) === selectedMillId ? 'bg-emerald-50 font-bold text-forest-900' : 'text-slate-700'
+                            }`}
+                          >
+                            <span className="truncate">
+                              <span className="font-mono text-[10px] text-slate-400 mr-1.5">[{m.code}]</span>
+                              {m.name}
+                            </span>
+                            {m.city && <span className="text-[10px] text-slate-400 shrink-0 ml-2">{m.city}</span>}
+                          </button>
+                        ))}
+
+                      {extraCompanies
+                        .filter((name) => !millSearchQuery.trim() || name.toLowerCase().includes(millSearchQuery.trim().toLowerCase()))
+                        .map((name) => (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={() => {
+                              setSelectedMillId('');
+                              setCustomCompanyName(name);
+                              setIsMillDropdownOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2 text-xs hover:bg-slate-100 flex items-center justify-between cursor-pointer ${
+                              customCompanyName.toLowerCase() === name.toLowerCase() ? 'bg-emerald-50 font-bold text-forest-900' : 'text-slate-700'
+                            }`}
+                          >
+                            <span className="truncate">{name}</span>
+                            <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded shrink-0 ml-2">
+                              Previous PDF
+                            </span>
+                          </button>
+                        ))}
+
+                      {millSearchQuery.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMillId('');
+                            setCustomCompanyName(millSearchQuery.trim());
+                            setIsMillDropdownOpen(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-xs font-bold text-forest-900 bg-amber-50/70 hover:bg-amber-100 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Building2 size={13} />
+                          <span>+ નવી કંપની ઉમેરો: "{millSearchQuery.trim()}"</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Report Date */}
@@ -1345,20 +1498,73 @@ export const PendingOrdersPage: React.FC = () => {
                   />
                 </div>
 
-                <select
-                  value={liveCompanyFilter}
-                  onChange={(e) => setLiveCompanyFilter(e.target.value)}
-                  className="text-xs rounded-xl border-slate-200 py-1.5 px-2.5 bg-slate-50 font-medium"
-                >
-                  <option value="ALL">તમામ મિલો</option>
-                  {Array.from(new Set(liveOrders.map((o) => o.company_name).filter(Boolean))).map(
-                    (cName) => (
-                      <option key={cName} value={cName}>
-                        {cName}
-                      </option>
-                    )
+                {/* Searchable Company / Mill Filter Dropdown */}
+                <div ref={liveCompanyRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsLiveCompanyOpen((o) => !o);
+                      setLiveCompanySearch('');
+                    }}
+                    className="text-xs rounded-xl border border-slate-200 py-1.5 px-3 bg-slate-50 hover:bg-white font-semibold text-slate-800 flex items-center gap-2 min-w-[170px] max-w-[230px] justify-between cursor-pointer"
+                  >
+                    <span className="truncate">
+                      {liveCompanyFilter === 'ALL' ? 'તમામ મિલો (All)' : liveCompanyFilter}
+                    </span>
+                    <ChevronDown size={13} className="text-slate-400 shrink-0" />
+                  </button>
+
+                  {isLiveCompanyOpen && (
+                    <div className="absolute right-0 z-40 mt-1.5 w-64 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden">
+                      <div className="p-2 border-b border-slate-100 bg-slate-50">
+                        <div className="relative">
+                          <Search size={12} className="absolute left-2.5 top-2 text-slate-400" />
+                          <input
+                            type="text"
+                            autoFocus
+                            value={liveCompanySearch}
+                            onChange={(e) => setLiveCompanySearch(e.target.value)}
+                            placeholder="મિલ / કંપની શોધો..."
+                            className="w-full pl-7 pr-2 py-1 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div className="max-h-56 overflow-y-auto divide-y divide-slate-50">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLiveCompanyFilter('ALL');
+                            setIsLiveCompanyOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 text-xs hover:bg-slate-100 cursor-pointer ${
+                            liveCompanyFilter === 'ALL' ? 'bg-emerald-50 font-bold text-forest-900' : 'text-slate-700'
+                          }`}
+                        >
+                          તમામ મિલો (All Companies)
+                        </button>
+                        {Array.from(new Set(liveOrders.map((o) => o.company_name).filter(Boolean)))
+                          .filter((cName) => !liveCompanySearch.trim() || cName!.toLowerCase().includes(liveCompanySearch.trim().toLowerCase()))
+                          .map((cName) => (
+                            <button
+                              key={cName}
+                              type="button"
+                              onClick={() => {
+                                setLiveCompanyFilter(cName!);
+                                setIsLiveCompanyOpen(false);
+                              }}
+                              className={`w-full text-left px-3 py-2 text-xs hover:bg-slate-100 truncate cursor-pointer ${
+                                liveCompanyFilter.toLowerCase() === cName!.toLowerCase()
+                                  ? 'bg-emerald-50 font-bold text-forest-900'
+                                  : 'text-slate-700'
+                              }`}
+                            >
+                              {cName}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
                   )}
-                </select>
+                </div>
 
                 {/* Age Highlight Filter Pills (>15 Days Red vs New <=15 Days Green) */}
                 <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
@@ -2004,7 +2210,7 @@ export const PendingOrdersPage: React.FC = () => {
       {/* ======================================================== */}
       {activeTab === 'history' && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4 animate-fadeIn">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
               <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
                 <History size={18} className="text-forest-800" />
@@ -2014,12 +2220,38 @@ export const PendingOrdersPage: React.FC = () => {
                 Past pending order reports with full comparison history
               </p>
             </div>
-            <button
-              onClick={fetchHistory}
-              className="p-1.5 text-slate-500 hover:text-slate-800 border rounded-xl hover:bg-slate-50 cursor-pointer"
-            >
-              <RefreshCw size={15} className={isLoadingHistory ? 'animate-spin' : ''} />
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-48">
+                <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  placeholder="કંપની કે ફાઈલ શોધો..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none"
+                />
+              </div>
+              <select
+                value={historyCompanyFilter}
+                onChange={(e) => setHistoryCompanyFilter(e.target.value)}
+                className="text-xs rounded-xl border border-slate-200 py-1.5 px-2.5 bg-slate-50 font-semibold text-slate-700"
+              >
+                <option value="ALL">તમામ કંપનીઓ (All)</option>
+                {Array.from(new Set(reportsHistory.map((r) => r.company_name).filter(Boolean))).map(
+                  (cName) => (
+                    <option key={cName} value={cName}>
+                      {cName}
+                    </option>
+                  )
+                )}
+              </select>
+              <button
+                onClick={fetchHistory}
+                className="p-1.5 text-slate-500 hover:text-slate-800 border rounded-xl hover:bg-slate-50 cursor-pointer"
+              >
+                <RefreshCw size={15} className={isLoadingHistory ? 'animate-spin' : ''} />
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -2043,14 +2275,26 @@ export const PendingOrdersPage: React.FC = () => {
                       Loading reports history...
                     </td>
                   </tr>
-                ) : reportsHistory.length === 0 ? (
+                ) : reportsHistory.filter((rep) => {
+                    const compOk = historyCompanyFilter === 'ALL' || (rep.company_name || '').toLowerCase() === historyCompanyFilter.toLowerCase();
+                    const q = historySearch.trim().toLowerCase();
+                    const qOk = !q || (rep.company_name || '').toLowerCase().includes(q) || (rep.filename || '').toLowerCase().includes(q) || (rep.report_date || '').includes(q);
+                    return compOk && qOk;
+                  }).length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-8 text-center text-slate-400">
-                      No reports uploaded yet.
+                      No matching reports found.
                     </td>
                   </tr>
                 ) : (
-                  reportsHistory.map((rep) => (
+                  reportsHistory
+                    .filter((rep) => {
+                      const compOk = historyCompanyFilter === 'ALL' || (rep.company_name || '').toLowerCase() === historyCompanyFilter.toLowerCase();
+                      const q = historySearch.trim().toLowerCase();
+                      const qOk = !q || (rep.company_name || '').toLowerCase().includes(q) || (rep.filename || '').toLowerCase().includes(q) || (rep.report_date || '').includes(q);
+                      return compOk && qOk;
+                    })
+                    .map((rep) => (
                     <tr key={rep.id} className="hover:bg-slate-50/70">
                       <td className="py-2.5 px-3 font-mono text-slate-500">#{rep.id}</td>
                       <td className="py-2.5 px-3 font-bold text-slate-800">{rep.company_name}</td>
